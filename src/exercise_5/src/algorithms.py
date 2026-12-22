@@ -1,224 +1,158 @@
-""""
-The goal of this module is to implement all algorithms and numerical
-methods needed to solve the Task 5 from the coding homeworks in the
-Machine Learning course on coursera.com.
+"""Regularized linear and polynomial regression, and the two diagnostic curves, for exercise 5.
+
+All models take a matrix ``x`` with a column of ones in front and a flat vector ``y``.
 """
 
-from typing import Tuple
+from collections.abc import Sequence
+from copy import deepcopy
+
 import numpy as np
-import scipy.optimize
 
 
 class LinearRegression:
-    """ "
-    The goal of this class is to implement a linear regression model.
-    The gradient descent algorithm is used to learn the parameters of the model.
-    """
+    """Linear regression with the penalty lambda/(2m) * sum of theta_j^2 for j >= 1."""
 
     def __init__(self, _lambda: float = 0.0):
         self._lambda = _lambda
-        self.theta = []
-        self.theta_history = []
-        self.cost_history = []
+        self.theta = None
 
-    def hypothesis_function(self, x: np.ndarray) -> np.ndarray:
-        """
-        Takes an x matrix and returns the hypothesis function for the current theta.
-        """
-        return x @ self.theta
-
-    def compute_cost(self, x: np.ndarray, y: np.ndarray) -> float:
-        """
-        Takes an x matrix and a y matrix and returns the cost function for the current theta.
-        """
-        m = x.shape[0]
-
-        j = (
-            1
-            / (2 * m)
-            * np.dot(
-                (self.hypothesis_function(x).reshape((m, 1)) - y).T,
-                (self.hypothesis_function(x).reshape((m, 1)) - y),
-            )
-        )
-        reg = self._lambda / (2 * m) * np.dot(self.theta[1:].T, self.theta[1:])
-
-        return (j + reg)[0][0]
-
-    def compute_cost_gradient(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """
-        Takes an x matrix and a y matrix and returns the gradient of the cost function for the current theta.
-        """
-        m = x.shape[0]
-
-        grad = (
-            1
-            / m
-            * np.dot(
-                (self.hypothesis_function(x).reshape((m, 1)) - y).T,
-                x,
-            ).T
-        )
-
-        reg = self._lambda / m * self.theta
-
-        reg[0] = 0
-
-        return grad + reg
-
-    def optimize_theta(self, x: np.ndarray, y: np.ndarray) -> None:
-
-        """
-        Takes an x matrix and a y matrix and optimizes the theta using scipy.optimize.minimize.
-        """
-
-        def function_to_minimize(theta):
-            self.theta = theta
-            return self.compute_cost(x, y)
-
-        result = scipy.optimize.minimize(
-            function_to_minimize,
-            x0=self.theta,
-            method="BFGS",
-            options={
-                "disp": False,
-                "gtol": 1e-05,
-                "eps": 1.4901161193847656e-08,
-                "return_all": False,
-                "maxiter": None,
-            },
-        ).x
-        return result
-
-    def fit(self, x: np.ndarray, y: np.ndarray) -> None:
-        """
-        Takes an x matrix and a y matrix and fits the model to the data.
-        """
-        self.theta = np.zeros((x.shape[1], 1))
-        result = self.optimize_theta(x, y)
-        self.theta = result
+    def design(self, x: np.ndarray) -> np.ndarray:
+        """The matrix that is multiplied by theta. Here it is ``x`` itself."""
+        return np.atleast_2d(x)
 
     def predict(self, x: np.ndarray) -> np.ndarray:
+        return self.design(x) @ self.theta
+
+    def error(self, x: np.ndarray, y: np.ndarray) -> float:
+        """Mean squared error / 2, without the penalty. Use it to judge a model."""
+        errors = self.predict(x) - y
+        return errors @ errors / (2 * len(y))
+
+    def compute_cost(self, x: np.ndarray, y: np.ndarray) -> float:
+        """The error plus the penalty. This is what training minimizes."""
+        return (
+            self.error(x, y)
+            + self._lambda / (2 * len(y)) * self.theta[1:] @ self.theta[1:]
+        )
+
+    def compute_cost_gradient(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """The derivatives of the cost, one for each entry of theta."""
+        penalty = self._lambda * np.asarray(self.theta, dtype=float)
+        penalty[0] = 0  # theta_0 only shifts the curve up or down, so it is free
+        return (self.design(x).T @ (self.predict(x) - y) + penalty) / len(y)
+
+    def fit(self, x: np.ndarray, y: np.ndarray) -> None:
+        """Find the minimum of the cost exactly.
+
+        The penalty lambda * theta_j^2 is the squared error of an extra example with
+        the target 0 and the single feature sqrt(lambda) in column j. With these rows
+        added, this is an ordinary least-squares problem.
         """
-        Takes an x matrix and returns the predicted y values.
-        """
-        return self.hypothesis_function(x)
+        a = self.design(x)
+        extra = np.sqrt(self._lambda) * np.eye(a.shape[1])[1:]
+        targets = np.concatenate([y, np.zeros(len(extra))])
+        self.theta = np.linalg.lstsq(np.vstack([a, extra]), targets, rcond=None)[0]
+
+    def coefficients(self) -> np.ndarray:
+        """The factors of 1, x, x^2, ... in the hypothesis."""
+        return self.theta
 
     def __str__(self) -> str:
-        """ "
-        Returns a string representation of the model
-        in the form of a linear equation.
-
-        :return: A string representation of the model.
-        """
-        return f"y = {self.theta[0]:.2f} + {self.theta[1]:.2f}x"
+        first, *rest = self.coefficients()
+        text = f"y = {first:.3g}"
+        for power, value in enumerate(rest, 1):
+            text += f" {'-' if value < 0 else '+'} {abs(value):.3g}x"
+            text += f"^{power}" if power > 1 else ""
+        return text
 
 
 class FeatureNormalizer:
-    """
-    A class that normalizes features by subtracting the mean and dividing by the standard deviation.
+    """Subtract the mean and divide by the standard deviation, column by column.
+
+    Mean and deviation come from the training data given to the constructor. New
+    examples must be scaled with these same numbers.
     """
 
-    def __init__(self, x: np.ndarray, excluded_columns: Tuple[int, ...] = ()):
-        """
-        Initializes a new instance of the FeatureNormalizer class.
-        :param x: The input array.
-        :param excluded_columns: The columns to exclude from normalization.
-        """
-        self.means = np.mean(x, axis=0)
-        self.stds = np.std(x, axis=0)
+    def __init__(self, x: np.ndarray, excluded_columns: tuple[int, ...] = ()):
+        """``excluded_columns`` stay as they are, e.g. ``(0,)`` for the column of ones."""
+        x = np.asarray(x, dtype=float)
+        self.means = x.mean(axis=0)
+        self.stds = x.std(axis=0)
+
+        # A constant column (or a single example) has no spread to divide by.
+        constant = np.ptp(x, axis=0) == 0
+        self.means[constant] = x[0, constant]
+        self.stds[constant] = 1
 
         for i in excluded_columns:
             self.means[i] = 0
             self.stds[i] = 1
 
-    def normalize(self, x: np.ndarray, epsilon=1e-100) -> np.ndarray:
-        """
-        Normalizes the input array.
-        :param x: The input array.
-        :param epsilon: A small value to avoid division by zero.
-        :return: The normalized input array.
-        """
-        return (x - self.means) / (self.stds + epsilon)
+    def normalize(self, x: np.ndarray) -> np.ndarray:
+        return (np.asarray(x) - self.means) / self.stds
 
     def denormalize(self, x: np.ndarray) -> np.ndarray:
-        """
-        Denormalizes the input array.
-        :param x: The input array.
-        :return: The denormalized input array.
-        """
-        return x * self.stds + self.means
+        return np.asarray(x) * self.stds + self.means
 
 
 class PolynomialRegression(LinearRegression):
-    """
-    The goal of this class is to implement a polynomial regression model.
-    Polynomial regression is similar to linear regression, but the features
-    are the powers of the original features up to the p-th power. This fact
-    has to be taken into account when implementing the methods.
-    For the supplied data x, we have to disregard first column of ones.
-    Then construct polynomial features from it and then normalize it.
-    """
+    """Linear regression on the scaled powers x, x^2, ..., x^p of a single feature."""
 
-    def __init__(self, p: int, _lambda: float = 0):
-        """
-        Initializes a new instance of the PolynomialRegression class.
-        :param p: The degree of the polynomial.
-        :param _lambda: The regularization parameter.
-        """
+    def __init__(self, p: int, _lambda: float = 0.0):
         super().__init__(_lambda)
         self.p = p
         self.feature_normalizer = None
 
+    def powers(self, x: np.ndarray) -> np.ndarray:
+        return np.atleast_2d(x)[:, 1:2] ** np.arange(1, self.p + 1)
+
+    def design(self, x: np.ndarray) -> np.ndarray:
+        """Powers, scaled as in training, with a column of ones in front."""
+        scaled = self.feature_normalizer.normalize(self.powers(x))
+        return np.column_stack([np.ones(len(scaled)), scaled])
+
     def fit(self, x: np.ndarray, y: np.ndarray) -> None:
-        """
-        Takes an x matrix and a y matrix and fits the model to the data.
-        """
-        x = x[:, 1:]
-        x = self.construct_polynomial_features(x)
-        self.feature_normalizer = FeatureNormalizer(x)
-        x = self.feature_normalizer.normalize(x)
-        x = np.hstack((np.ones((x.shape[0], 1)), x))
+        self.feature_normalizer = FeatureNormalizer(self.powers(x))
         super().fit(x, y)
 
-    def process_input(self, x: np.ndarray) -> np.ndarray:
-        """
-        Takes an x matrix and returns the processed x matrix.
-        """
-        x = np.atleast_2d(x)
-        x = x[:, 1:]
-        x = self.construct_polynomial_features(x)
-        x = self.feature_normalizer.normalize(x)
-        x = np.hstack((np.ones((x.shape[0], 1)), x))
-        return x
+    def coefficients(self) -> np.ndarray:
+        """theta belongs to the scaled powers, so undo the scaling."""
+        slopes = self.theta[1:] / self.feature_normalizer.stds
+        return np.r_[self.theta[0] - slopes @ self.feature_normalizer.means, slopes]
 
-    def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Takes an x matrix and returns the predicted y values.
-        """
-        x = self.process_input(x)
-        return super().predict(x)
 
-    def construct_polynomial_features(self, x: np.ndarray) -> np.ndarray:
-        """
-        Takes an x matrix and returns the polynomial features.
-        """
-        x = np.hstack([x ** i for i in range(1, self.p + 1)])
-        return x
+def learning_curve(
+    model: LinearRegression,
+    x: np.ndarray,
+    y: np.ndarray,
+    x_val: np.ndarray,
+    y_val: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Train on the first i examples for i = 1, ..., m; return training and validation errors.
 
-    def __str__(self) -> str:
-        """ "
-        Returns a string representation of the model
-        in the form of a polynomial equation.
+    The training error is measured on the i examples used, the validation error on
+    all of ``x_val``. ``model`` itself is not changed.
+    """
+    model = deepcopy(model)
+    errors = []
+    for i in range(1, len(y) + 1):
+        model.fit(x[:i], y[:i])
+        errors.append((model.error(x[:i], y[:i]), model.error(x_val, y_val)))
+    return tuple(np.array(errors).T)
 
-        :return: A string representation of the model.
-        """
-        s = "y = "
-        for i in range(self.p + 1):
-            if i == 0:
-                s += f"{self.theta[i]:.2f}"
-            elif i == 1:
-                s += f" + {self.theta[i]:.2f}x"
-            else:
-                s += f" + {self.theta[i]:.2f}x^{i}"
-        return s
+
+def validation_curve(
+    p: int,
+    lambdas: Sequence[float],
+    x: np.ndarray,
+    y: np.ndarray,
+    x_val: np.ndarray,
+    y_val: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Training and validation error of a polynomial of degree ``p`` for every lambda."""
+    errors = []
+    for _lambda in lambdas:
+        model = PolynomialRegression(p, _lambda)
+        model.fit(x, y)
+        errors.append((model.error(x, y), model.error(x_val, y_val)))
+    return tuple(np.array(errors).T)

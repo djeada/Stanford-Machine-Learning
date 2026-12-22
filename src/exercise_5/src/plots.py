@@ -1,198 +1,98 @@
-""""
-The goal of this module is to implement all the visualization
-tools needed to graph the data and results of the computations
-for the Task 5 from the coding homeworks in the Machine Learning
-course on coursera.com.
-"""
+"""Figures for exercise 5, in the style that the notes use (tools/mlviz.py)."""
 
-from typing import Tuple, Type
-import numpy as np
-import matplotlib.pyplot as plt
-import copy
+import sys
+from collections.abc import Sequence
+from pathlib import Path
 
 import algorithms
+import matplotlib.pyplot as plt
+import numpy as np
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "tools"))
+from mlviz import C, use_style
+
+use_style()
+
+X_LABEL = "change of water level $x$"
+Y_LABEL = "water flowing out $y$"
 
 
-def plot_data(
-    data: Tuple[np.ndarray, np.ndarray], title: str = "Scatter Plot Of Training Data"
-) -> None:
-    """
-    Plots the data as a scatter plot.
-
-    :param data: The data to plot.
-    :param title: The title of the plot.
-    """
-    x, y = data
-    plt.figure(figsize=(8, 6))
-    plt.scatter(x[:, 1], y, c="red", s=50)
-    plt.ylabel("Water flowing out of the dam (y)")
-    plt.xlabel("Change in water level (x)")
-    plt.title(title)
-    plt.savefig(title.lower().replace(" ", "_"))
+def plot_data(sets: dict[str, tuple[np.ndarray, np.ndarray]], title: str) -> None:
+    """Plot one or more data sets, given as name -> (x, y)."""
+    _, ax = plt.subplots()
+    for (name, (x, y)), marker, color in zip(
+        sets.items(), "os^", (C.blue, C.gray, C.violet)
+    ):
+        filled = color if marker == "o" else "none"
+        ax.plot(x[:, 1], y, marker, color=color, mfc=filled, label=f"{name} ({len(y)})")
+    ax.set(title=title, xlabel=X_LABEL, ylabel=Y_LABEL)
+    ax.legend()
+    plt.show()
 
 
 def plot_regression_fit(
     x: np.ndarray,
     y: np.ndarray,
-    model: algorithms.LinearRegression,
-    title: str = "Training Data With Linear Regression Fit",
-    x_label="x",
-    y_label="y",
-    x_min: float = -50,
-    x_max: float = 40,
+    models: dict[str, algorithms.LinearRegression],
+    title: str = "",
+    x_min: float = -60,
+    x_max: float = 50,
+    y_limits: tuple[float, float] = (-20, 65),
 ) -> None:
-
-    """
-    Plots the training data and the regression fit.
-
-    :param x: The x values of the data.
-    :param y: The y values of the data.
-    :param model: The model used to fit the data.
-    :param title: The title of the plot.
-    :param x_label: The label of the x axis.
-    :param y_label: The label of the y axis.
-    """
-    plt.figure(figsize=(8, 6))
-    plt.scatter(x[:, 1], y, marker="x", c="r", s=100)
-    domain = np.linspace(x_min, x_max, 100)
-    plt.plot(domain, model.predict(np.c_[np.ones(len(domain)), domain]), c="b")
-    plt.ylabel(y_label)
-    plt.xlabel(x_label)
-    plt.xlim(x_min, x_max)
-    plt.title(title)
-    plt.legend(["Training Data", str(model)])
+    """Plot the data and the fitted models (name -> model), one panel for each model."""
+    _, axes = plt.subplots(
+        1,
+        len(models),
+        figsize=(max(7.2, 3.9 * len(models)), 4.2),
+        sharey=True,
+        squeeze=False,
+        layout="constrained",
+    )
+    q = np.linspace(x_min, x_max, 400)
+    for ax, (name, model) in zip(axes[0], models.items()):
+        ax.plot(q, model.predict(np.column_stack([np.ones(len(q)), q])), color=C.orange)
+        ax.plot(x[:, 1], y, "o", color=C.blue)
+        ax.set(title=name, xlabel=X_LABEL, ylim=y_limits)
+    axes[0, 0].set_ylabel(Y_LABEL)
+    if title:
+        axes[0, 0].figure.suptitle(title)
     plt.show()
 
 
-def plot_linear_regression_learning_curve(
-    x: np.ndarray,
-    y: np.ndarray,
-    xval: np.ndarray,
-    yval: np.ndarray,
-    orignal_model: algorithms.LinearRegression,
-    title: str = "Learning Curve",
-    x_label="Number of training examples",
-    y_label="Error",
+def plot_learning_curves(
+    curves: dict[str, tuple[np.ndarray, np.ndarray]], y_max: float = 150
 ) -> None:
-
-    """
-    Plots the learning curve for a given model.
-
-    :param x: The x values of the training data.
-    :param y: The y values of the training data.
-    :param xval: The x values of the cross validation data.
-    :param yval: The y values of the cross validation data.
-    :param orignal_model: The model used to fit the data.
-    :param title: The title of the plot.
-    :param x_label: The label of the x axis.
-    :param y_label: The label of the y axis.
-    """
-    plt.figure(figsize=(8, 6))
-
-    costs = []
-    val_costs = []
-
-    for i in range(1, 13):
-        model = copy.deepcopy(orignal_model)
-        model.fit(x[:i], y[:i])
-        costs.append(model.compute_cost(x[:i], y[:i]))
-        val_costs.append(model.compute_cost(xval, yval))
-
-    plt.plot(range(1, 13), costs, c="b", label="Training error")
-    plt.plot(range(1, 13), val_costs, c="r", label="Cross validation error")
-
-    plt.ylabel(y_label)
-    plt.xlabel(x_label)
-    plt.title(title)
-    plt.legend()
+    """Plot (training errors, validation errors) against the number of examples."""
+    _, axes = plt.subplots(
+        1,
+        len(curves),
+        figsize=(max(7.2, 3.9 * len(curves)), 4.2),
+        sharey=True,
+        squeeze=False,
+        layout="constrained",
+    )
+    for ax, (name, (train, validation)) in zip(axes[0], curves.items()):
+        sizes = np.arange(1, len(train) + 1)
+        ax.plot(sizes, train, "o-", ms=4, color=C.blue, label="training")
+        ax.plot(sizes, validation, "o-", ms=4, color=C.orange, label="validation")
+        ax.set(title=name, xlabel="training examples $m$", ylim=(-3, y_max))
+        ax.set_xticks(range(2, len(train) + 1, 2))
+    axes[0, 0].set_ylabel("error")
+    axes[0, 0].legend()
     plt.show()
 
 
-def plot_polynomial_regression_learning_curve(
-    x: np.ndarray,
-    y: np.ndarray,
-    xval: np.ndarray,
-    yval: np.ndarray,
-    orignal_model: algorithms.PolynomialRegression,
-    title: str = "Learning Curve",
-    x_label="Number of training examples",
-    y_label="Error",
+def plot_validation_curve(
+    lambdas: Sequence[float], train: np.ndarray, validation: np.ndarray, title: str
 ) -> None:
-
-    """
-    Plots the learning curve for a given model.
-
-    :param x: The x values of the training data.
-    :param y: The y values of the training data.
-    :param xval: The x values of the cross validation data.
-    :param yval: The y values of the cross validation data.
-    :param orignal_model: The model used to fit the data.
-    :param title: The title of the plot.
-    :param x_label: The label of the x axis.
-    :param y_label: The label of the y axis.
-    """
-    plt.figure(figsize=(8, 6))
-
-    costs = []
-    val_costs = []
-
-    for i in range(1, 13):
-        model = copy.deepcopy(orignal_model)
-        model.fit(x[:i], y[:i])
-        costs.append(model.compute_cost(model.process_input(x[:i]), y[:i]))
-        val_costs.append(model.compute_cost(model.process_input(xval), yval))
-
-    plt.plot(range(1, 13), costs, c="b", label="Training error")
-    plt.plot(range(1, 13), val_costs, c="r", label="Cross validation error")
-
-    plt.ylabel(y_label)
-    plt.xlabel(x_label)
-    plt.ylim(0, 150)
-    plt.title(title)
-    plt.legend()
-    plt.show()
-
-
-def plot_polynomial_regression_learning_curve_for_lambdas(
-    x: np.ndarray,
-    y: np.ndarray,
-    xval: np.ndarray,
-    yval: np.ndarray,
-    lambdas: Tuple[float, ...],
-    title: str = "Learning Curve",
-    x_label="Number of training examples",
-    y_label="Error",
-) -> None:
-
-    """
-    Plots the learning curve for a given model.
-
-    :param x: The x values of the training data.
-    :param y: The y values of the training data.
-    :param xval: The x values of the cross validation data.
-    :param yval: The y values of the cross validation data.
-    :param orignal_model: The model used to fit the data.
-    :param lambdas: The lambdas to use.
-    :param title: The title of the plot.
-    :param x_label: The label of the x axis.
-    :param y_label: The label of the y axis.
-    """
-    plt.figure(figsize=(8, 6))
-
-    costs = []
-    val_costs = []
-
-    for _lambda in lambdas:
-        model = algorithms.PolynomialRegression(5, _lambda=_lambda)
-        model.fit(x, y)
-        costs.append(model.compute_cost(model.process_input(x), y))
-        val_costs.append(model.compute_cost(model.process_input(xval), yval))
-
-    plt.plot(lambdas, costs, c="b", label="Training error")
-    plt.plot(lambdas, val_costs, c="r", label="Cross validation error")
-
-    plt.ylabel(y_label)
-    plt.xlabel(x_label)
-    plt.title(title)
-    plt.legend()
+    """Plot both errors against lambda. The axis is linear near 0, to show lambda = 0 too."""
+    _, ax = plt.subplots()
+    ax.plot(lambdas, train, "o-", ms=5, color=C.blue, label="training")
+    ax.plot(lambdas, validation, "o-", ms=5, color=C.orange, label="validation")
+    best = int(np.argmin(validation))
+    ax.plot(lambdas[best], validation[best], "o", ms=14, mfc="none", color=C.ink)
+    ax.set_xscale("symlog", linthresh=min(v for v in lambdas if v > 0), linscale=0.5)
+    ax.set_yscale("log")
+    ax.set(title=title, xlabel="λ (log scale)", ylabel="error (log scale)")
+    ax.legend()
     plt.show()

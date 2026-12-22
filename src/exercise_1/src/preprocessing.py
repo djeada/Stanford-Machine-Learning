@@ -1,98 +1,60 @@
-""""
-The goal of this module is to implement all readers and parser
-needed to import the data for the Task 1 from the coding homeworks
-in the Machine Learning course on coursera.com.
-"""
-from typing import Tuple
+"""Reading and scaling the data of exercise 1."""
+
+from pathlib import Path
 
 import numpy as np
-from pathlib import Path
 
 
 def read_data(path: Path) -> np.ndarray:
-    """
-    Reads the data from a CSV file and returns the data as a numpy array.
-
-    :param path: The path to the CSV file.
-    :return: The data as a numpy array.
-    """
-
-    data = np.loadtxt(str(path), delimiter=",", unpack=True)
-    return data.T
+    """Read a comma-separated file into a matrix with one example per row."""
+    return np.loadtxt(path, delimiter=",", ndmin=2)
 
 
 def split_input_output(
-    data: np.ndarray, input_columns: Tuple[int, ...], output_columns: Tuple[int, ...]
-) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Splits the data into input and output arrays.
-
-    :param data: The data to split.
-    :param input_columns: The columns to use as input.
-    :param output_columns: The columns to use as output.
-    :return: A tuple containing the input and output arrays.
-    """
-
+    data: np.ndarray, input_columns: tuple[int, ...], output_columns: tuple[int, ...]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Split the columns into inputs and outputs; a single column becomes a flat vector."""
     x = data[:, input_columns]
     y = data[:, output_columns]
-
-    # flatten if only one column is used for input or output
     if len(input_columns) == 1:
-        x = x.flatten()
+        x = x.ravel()
     if len(output_columns) == 1:
-        y = y.flatten()
-
+        y = y.ravel()
     return x, y
 
 
 def include_intercept(x: np.ndarray) -> np.ndarray:
-    """
-    Prepends a column of ones to the input array.
-
-    :param x: The input array.
-    :return: The input array with a column of ones prepended.
-    """
-
+    """Put a column of ones in front of the features, the partner of theta_0."""
     if x.ndim == 1:
         x = x[:, np.newaxis]
-
-    return np.insert(x, 0, 1, axis=1)
+    return np.column_stack([np.ones(len(x)), x])
 
 
 class FeatureNormalizer:
-    """
-    A class that normalizes features by subtracting the mean and dividing by the standard deviation.
+    """Subtract the mean and divide by the standard deviation, column by column.
+
+    Mean and deviation come from the data given to the constructor. New examples
+    must be scaled with these same numbers.
     """
 
-    def __init__(self, x: np.ndarray, excluded_columns: Tuple[int, ...] = ()):
-        """
-        Initializes a new instance of the FeatureNormalizer class.
+    def __init__(self, x: np.ndarray, excluded_columns: tuple[int, ...] = ()):
+        """``excluded_columns`` stay as they are, e.g. ``(0,)`` for the column of ones."""
+        x = np.asarray(x, dtype=float)
+        self.means = x.mean(axis=0)
+        self.stds = x.std(axis=0)
 
-        :param x: The input array.
-        :param excluded_columns: The columns to exclude from normalization.
-        """
-        self.means = np.mean(x, axis=0)
-        self.stds = np.std(x, axis=0)
+        # A constant column has no spread to divide by. Test the values themselves:
+        # rounding in the mean can leave a tiny deviation that is not quite zero.
+        constant = np.ptp(x, axis=0) == 0
+        self.means[constant] = x[0, constant]
+        self.stds[constant] = 1
 
         for i in excluded_columns:
             self.means[i] = 0
             self.stds[i] = 1
 
-    def normalize(self, x: np.ndarray, epsilon=1e-100) -> np.ndarray:
-        """
-        Normalizes the input array.
-
-        :param x: The input array.
-        :param epsilon: A small value to avoid division by zero.
-        :return: The normalized input array.
-        """
-        return (x - self.means) / (self.stds + epsilon)
+    def normalize(self, x: np.ndarray) -> np.ndarray:
+        return (np.asarray(x) - self.means) / self.stds
 
     def denormalize(self, x: np.ndarray) -> np.ndarray:
-        """
-        Denormalizes the input array.
-
-        :param x: The input array.
-        :return: The denormalized input array.
-        """
-        return x * self.stds + self.means
+        return np.asarray(x) * self.stds + self.means

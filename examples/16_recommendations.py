@@ -1,50 +1,44 @@
 import numpy as np
-ratings = np.array([[5.0, np.nan], [3.0, 4.0], [np.nan, 1.0]])
-observed = np.isfinite(ratings)
-X = np.array([[1.0, 0.5], [0.5, 1.0], [1.0, 1.0]])
-Theta = np.array([[1.0, 2.0], [2.0, 1.0]])
-lam = 0.1
 
-def objective_gradient(X, Theta, ratings):
-    prediction = X @ Theta.T
-    residual = np.zeros_like(prediction)
-    residual[observed] = prediction[observed] - ratings[observed]
-    loss = 0.5 * np.sum(residual ** 2) + lam / 2 * (np.sum(X ** 2) + np.sum(Theta ** 2))
-    return (loss, residual @ Theta + lam * X, residual.T @ X + lam * Theta)
-loss, gX, gTheta = objective_gradient(X, Theta, ratings)
-np.testing.assert_allclose(loss, 9.35)
-np.testing.assert_allclose(gX, [[-2.9, -5.95], [-4.45, -2.9], [4.1, 2.1]])
-np.testing.assert_allclose(gTheta, [[-3.15, -1.8], [1.2, 0.1]])
-packed = np.r_[X.ravel(), Theta.ravel()]
+movies = "Love at last", "Romance forever", "Cute puppies of love"
+movies += "Nonstop car chases", "Swords vs. karate"
+no = np.nan  # not rated, which is something else than a rating of 0
+Y = np.array(  # columns: Alice, Bob, Carol, Dave, and Eve, who has just signed up
+    [[5, 5, 0, 0, no], [5, no, no, 0, no], [no, 4, 0, no, no], [0, 0, 5, 4, no], [0, 0, 5, 0, no]]
+)  # fmt: skip
+rated = ~np.isnan(Y)
+mu = np.nanmean(Y, axis=1, keepdims=True)  # mean of the ratings that exist
+k, lam = 2, 0.1
 
-def unpack_loss(v):
-    return objective_gradient(v[:6].reshape(3, 2), v[6:].reshape(2, 2), ratings)[0]
-epsilon = 1e-05
-numerical = np.array([(unpack_loss(packed + epsilon * e) - unpack_loss(packed - epsilon * e)) / (2 * epsilon) for e in np.eye(len(packed))])
-np.testing.assert_allclose(np.r_[gX.ravel(), gTheta.ravel()], numerical, atol=1e-08)
-filled = ratings.copy()
-filled[~observed] = 1000000000.0
-np.testing.assert_allclose(objective_gradient(X, Theta, filled)[0], loss)
-means = np.nanmean(ratings, axis=1)
-np.testing.assert_allclose(means, [5.0, 3.5, 1.0])
 
-def als_step(X, Theta):
-    X, Theta = (X.copy(), Theta.copy())
-    for i in range(len(X)):
-        mask = observed[i]
-        A = Theta[mask]
-        X[i] = np.linalg.solve(A.T @ A + lam * np.eye(2), A.T @ ratings[i, mask])
-    for j in range(len(Theta)):
-        mask = observed[:, j]
-        A = X[mask]
-        Theta[j] = np.linalg.solve(A.T @ A + lam * np.eye(2), A.T @ ratings[mask, j])
-    return (X, Theta)
-history = [loss]
-for _ in range(30):
-    X, Theta = als_step(X, Theta)
-    history.append(objective_gradient(X, Theta, ratings)[0])
-assert np.all(np.diff(history) <= 1e-10)
-assert history[-1] < history[0]
-print('initial cost:', loss, 'item means:', means)
-print('initial gradients:\n', gX, '\n', gTheta)
-print('ALS final penalized objective:', round(history[-1], 8))
+def errors(X, Theta):
+    return np.where(rated, X @ Theta.T + mu - Y, 0)  # only observed ratings count
+
+
+def J(X, Theta):
+    return (np.sum(errors(X, Theta) ** 2) + lam * (np.sum(X**2) + np.sum(Theta**2))) / 2
+
+
+def ridge(A, b):  # the best parameters when the other side is held fixed
+    return np.linalg.solve(A.T @ A + lam * np.eye(k), A.T @ b)
+
+
+X = np.random.default_rng(0).normal(size=(5, k))  # random features to start
+Theta = np.zeros((5, k))
+costs = []
+for _ in range(300):
+    for j in range(5):  # every user: learn the taste from the movies
+        Theta[j] = ridge(X[rated[:, j]], (Y - mu)[rated[:, j], j])
+    for i in range(5):  # every movie: learn the features from the users
+        X[i] = ridge(Theta[rated[i]], (Y - mu)[i, rated[i]])
+    costs.append(J(X, Theta))
+
+print(f"cost: {costs[0]:.2f}, {costs[1]:.2f}, {costs[2]:.2f} ... {costs[-1]:.3f}")
+print(f"{'':22}{'Alice':>6}{'Bob':>6}{'Carol':>6}{'Dave':>6}{'Eve':>6}")
+for movie, row in zip(movies, X @ Theta.T + mu + 0.0):
+    print(f"{movie:22}" + "".join(f"{value:6.1f}" for value in row))
+
+assert np.all(np.diff(costs) < 1e-12)  # neither half-step can raise the cost
+slope = errors(X, Theta) @ Theta + lam * X  # the gradient for X, zero at the end
+assert np.abs(slope).max() < 1e-3
+np.testing.assert_allclose((X @ Theta.T + mu)[:, 4], mu[:, 0])  # Eve gets the means

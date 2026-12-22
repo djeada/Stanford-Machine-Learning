@@ -1,374 +1,267 @@
-# Linear Regression in Depth
+# Linear Regression with One Variable
 
-Linear Regression is a fundamental type of supervised learning algorithm in statistics and machine learning. It's utilized for modeling and analyzing the relationship between a dependent variable and one or more independent variables. The goal is to predict continuous output values based on the input variables.
+Three houses have been sold. The first has 1000 square feet and went for 100 thousand dollars, the second has 2000 and went for 200, and the third has 3000 and also went for 200. Which straight line describes them best, and what does "best" mean?
 
-- **Purpose**: To predict a continuous outcome based on one or more predictor variables.
-- **Model**: The output variable (y) is assumed to be a linear combination of the input variables (x), with coefficients (θ) representing weights.
+No line passes through all three points, so every line is wrong somewhere. We need a way to turn the wrongness of a line into a single number, and then a way to find the line for which this number is smallest. These two steps, a *cost function* and its *minimization*, are the pattern of almost everything in this course. Here they are simple enough to do by hand.
 
-## Mathematical Model
-The hypothesis function in linear regression is given by:
+## The Hypothesis
 
-$$
-h_{\theta}(x) = \theta_0 + \theta_1x
-$$
+In convenient units our training set is
 
-where:
+| $i$ | size $x^{(i)}$ (1000 square feet) | price $y^{(i)}$ (100 thousand dollars) |
+| --: | --: | --: |
+| 1 | 1 | 1 |
+| 2 | 2 | 2 |
+| 3 | 3 | 2 |
 
-- $h_{\theta}(x)$ is the predicted value,
-- $\theta_0$ is the y-intercept (bias term),
-- $\theta_1$ is the slope (weight for the feature x).
-
-## Cost Function (Mean Squared Error)
-The cost function in linear regression measures how far off the predictions are from the actual outcomes. It's commonly represented as:
+There are $m=3$ examples. The rule that turns a size into a price is the hypothesis
 
 $$
-J(\theta_0, \theta_1) = \frac{1}{2m} \sum_{i=1}^{m}(h_{\theta}(x^{(i)}) - y^{(i)})^2
+h_\theta(x)=\theta_0+\theta_1x.
 $$
 
-This is one half of the mean squared error. The factor one half cancels the two from differentiating a square; it does not change the minimizer. The unscaled MSE reported by scikit-learn is $2J$. Here:
+The two numbers $\theta_0$ and $\theta_1$ are the *parameters*. The *slope* $\theta_1$ is the extra price per unit of size, and the *intercept* $\theta_0$ is the height of the line at $x=0$. Choosing a line means choosing these two numbers.
 
-- $m$ is the number of training examples,
-- $x^{(i)}$ and $y^{(i)}$ are the input and output of the $i^{th}$ training example.
+## The Cost of a Line
 
-## Optimization: Gradient Descent
-To find the optimal parameters ($\theta_0$ and $\theta_1$), we use gradient descent to minimize the cost function. The gradient descent algorithm iteratively adjusts the parameters to reduce the cost.
-
-## Notation
-
-- $m$: Number of training examples.
-- $x$: Input variables/features.
-- $y$: Output variable (target variable).
-- $(x, y)$: Single training example.
-- $(x^{i}, y^{i})$: $i^{th}$ training example.
-
-## Training Process
-
-1. **Input**: Training set.
-2. **Algorithm**: The learning algorithm processes this data.
-3. **Output**: Hypothesis function $h$ which estimates the value of $y$ for a new input $x$.
-
-## Example: House Price Prediction
-Using linear regression, we can predict house prices based on house size.
-
-![house price table](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/house_price_table.png)
-
-## Analyzing the Cost Function
-For the illustrative points $(1,1),(2,2),(3,3)$ with intercept fixed at zero, different slopes yield different costs:
-
-- For $\theta_1 = 1$, $J(\theta_1) = 0$ (Ideal scenario).
-- For $\theta_1 = 0.5$, $J(\theta_1) = 0.58$ (Higher error).
-- For $\theta_1 = 0$, $J(\theta_1)=14/6\approx2.33$. Larger-magnitude incorrect slopes can make the cost arbitrarily large, so this is not a maximum.
-
-Optimization aims to find the value of $\theta_1$ that minimizes $J(\theta_1)$.
-
-![cost_function](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/cost_function.png)
-
-## A Deeper Insight into the Cost Function - Simplified Cost Function
-
-In linear regression, the cost function $J(\theta_0, \theta_1)$ is a critical component, involving two parameters: $\theta_0$ and $\theta_1$. Visualization of this function can be achieved through different plots.
-
-### 3D Surface Plot
-
-The 3D surface plot illustrates the cost function where:
-
-- $X$-axis represents $\theta_1$.
-- $Z$-axis represents $\theta_0$.
-- $Y$-axis represents $J(\theta_0, \theta_1)$.
-
-![surface_cost_function](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/surface_cost_function.png)
-
-### Contour Plots
-
-Contour plots offer a 2D perspective:
-
-- Each color or level represents the same value of $J(\theta_0, \theta_1)$.
-- With identifiable coefficients, nested elliptical contours surround the minimum. Their elongation reflects different curvatures along parameter directions; circular contours are a special case.
-
-![contour_cost_function](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/contour_cost_function.png)
-
-## Gradient Descent Algorithm
-
-The gradient descent algorithm iteratively adjusts $\theta_0$ and $\theta_1$ to minimize the cost function. The algorithm proceeds as follows:
-
-```plaintext
-θ = [0, 0]
-while not converged:
-    gradient := [∂J/∂θ_0, ∂J/∂θ_1] evaluated at the current θ
-    θ := θ - α * gradient
-```
-
-- Begin with initial guesses (e.g., [0,0]).
-- Continuously adjust $\theta_0$ and $\theta_1$ to reduce $J(\theta_0, \theta_1)$.
-- Check a stopping criterion such as gradient size or relative objective change. The squared-loss objective is convex, so any attained minimum is global; numerical convergence still depends on the step size and conditioning.
-
-![gradient_descent](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/gradient_descent.png)
-
-Here is a complete Python code that generates mock data and implements the gradient descent algorithm to fit a linear regression model. The code also includes plotting the cost function and the path taken by the gradient descent algorithm.
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-
-# Generate mock data
-np.random.seed(42)
-X = 2 * np.random.rand(100, 1)
-y = 4 + 3 * X + np.random.randn(100, 1)
-
-# Feature normalization
-X_mean = np.mean(X)
-X_std = np.std(X)
-X_norm = (X - X_mean) / X_std
-
-# Add bias term (X0 = 1)
-X_b = np.c_[np.ones((100, 1)), X_norm]
-
-# Initialize parameters
-theta = np.random.randn(2, 1) * 0.01
-alpha = 0.1
-n_iterations = 1000
-m = len(X_b)
-tolerance = 1e-7
-
-# Cost function
-def compute_cost(theta, X_b, y):
-    return (1 / (2 * m)) * np.sum((X_b.dot(theta) - y) ** 2)
-
-# Gradient Descent
-cost_history = []
-theta_history = [theta]
-
-for iteration in range(n_iterations):
-    gradients = (1 / m) * X_b.T.dot(X_b.dot(theta) - y)
-    theta = theta - alpha * gradients
-    cost = compute_cost(theta, X_b, y)
-    cost_history.append(cost)
-    theta_history.append(theta.copy())
-    if len(cost_history) > 1 and np.abs(cost_history[-1] - cost_history[-2]) < tolerance:
-        break
-
-# Prepare data for contour plot
-theta_0_vals = np.linspace(-10, 10, 100)
-theta_1_vals = np.linspace(-4, 4, 100)
-cost_vals = np.zeros((len(theta_0_vals), len(theta_1_vals)))
-
-for i in range(len(theta_0_vals)):
-    for j in range(len(theta_1_vals)):
-        theta_ij = np.array([[theta_0_vals[i]], [theta_1_vals[j]]])
-        cost_vals[i, j] = compute_cost(theta_ij, X_b, y)
-
-# Plotting
-fig, ax = plt.subplots(figsize=(10, 6))
-
-# Contour plot
-theta_0_vals, theta_1_vals = np.meshgrid(theta_0_vals, theta_1_vals)
-CS = ax.contour(theta_0_vals, theta_1_vals, cost_vals, levels=np.logspace(-2, 3, 20), cmap='viridis')
-ax.clabel(CS, inline=1, fontsize=10)
-
-# Plot the path of the gradient descent
-theta_history = np.array(theta_history)
-ax.plot(theta_history[:, 0], theta_history[:, 1], 'r-o', label='Gradient Descent Path')
-
-# Annotate the start and end points
-ax.annotate('Start', xy=(theta_history[0, 0], theta_history[0, 1]), xytext=(-9, 3),
-            arrowprops=dict(facecolor='black', shrink=0.05), fontsize=12, color='black')
-ax.annotate('End', xy=(theta_history[-1, 0], theta_history[-1, 1]), xytext=(theta_history[-1, 0] + 1, theta_history[-1, 1]),
-            arrowprops=dict(facecolor='black', shrink=0.05), fontsize=12, color='black')
-
-ax.set_xlabel(r'$\theta_0$', fontsize=14)
-ax.set_ylabel(r'$\theta_1$', fontsize=14)
-ax.set_title('Gradient Descent Path')
-ax.legend()
-
-plt.show()
-
-# Plot cost function
-plt.figure(figsize=(8, 4))
-plt.plot(cost_history, 'b-', label='Cost Function')
-plt.xlabel('Iterations')
-plt.ylabel('Cost')
-plt.title('Cost Function Over Iterations')
-plt.legend()
-plt.show()
-```
-
-- Random data generation is performed using a fixed seed for reproducibility, producing 100 data points for the feature variable X and the target variable y, which follows a linear relationship with added Gaussian noise.
-- To normalize the features, the code calculates the mean and standard deviation of X, then scales the feature by subtracting the mean and dividing by the standard deviation.
-- A bias term (a column of ones) is added to the feature matrix X to account for the intercept in the linear regression model.
-- The initial parameters for the linear regression model, referred to as theta, are initialized with small random values. The learning rate (alpha) is set to 0.1, and the number of iterations for gradient descent is set to 1000. The number of training examples (m) is determined from the dataset.
-- The cost function, which measures the mean squared error between the predicted and actual values, is defined to evaluate the performance of the model.
-- Gradient descent is implemented to optimize the parameters theta. In each iteration, the gradients of the cost function with respect to the parameters are computed, and the parameters are updated in the direction that minimizes the cost.
-- A history of the cost function values and parameter updates is maintained during the gradient descent iterations. The algorithm terminates early if the change in the cost function value between consecutive iterations falls below a specified tolerance level.
-- For visualization purposes, a range of theta values is prepared, and the cost function is evaluated across this range to create a contour plot, showing the cost landscape.
-- The code generates a contour plot that illustrates the cost function values for different theta values. It also plots the path taken by gradient descent, highlighting the start and end points of the optimization process.
-- Additionally, the code plots the cost function values over the iterations to show how the cost decreases as gradient descent progresses.
-
-Below is the gradient descent path:
-
-![Gradient Descent Path](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/78cb2177-a6de-426c-b999-c7c5c98a6b04)
-
-And here is the cost function over iterations:
-
-![Cost Function](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/429ada6d-4dbd-4eb7-ae69-9cde85aafeca)
-
-### Key Elements of Gradient Descent
-
-- **Learning Rate ($\alpha$)**: Determines the step size during each iteration.
-- **Partial Derivative**: Indicates the direction to move in the parameter space.
-- A negative partial derivative leads to an increase in that parameter under the update $\theta_j\leftarrow\theta_j-\alpha\,\partial J/\partial\theta_j$.
-- A positive partial derivative leads to a decrease in that parameter.
-
-### Partial Derivative vs. Derivative
-
-- **Partial Derivative**: Applied when focusing on a single variable among several.
-- **Derivative**: For a one-variable function it describes the rate of change in that variable. The gradient collects partial derivatives for a multivariable function.
-
-### At a Local Minimum
-At this point, the derivative equals zero, implying no further changes in $\theta_1$:
+The error of the line at the $i$-th house is $h_\theta(x^{(i)})-y^{(i)}$. We square the errors, so that positive and negative ones cannot cancel, and average them:
 
 $$
-\alpha \times 0 = 0 \Rightarrow \theta_1 = \theta_1 - 0
+J(\theta_0,\theta_1)=\frac1{2m}\sum_{i=1}^m\left(h_\theta(x^{(i)})-y^{(i)}\right)^2.
 $$
 
-![local_minimum](https://user-images.githubusercontent.com/37275728/201476896-555ad8c4-8422-428b-937f-12cdf70d75bd.png)
+This is half the *mean squared error*. The factor $\frac12$ is there only to cancel a 2 later, when we differentiate. It moves the values of $J$ but not the position of the minimum. If you compare with a library, remember it: `mean_squared_error` in scikit-learn returns $2J$.
 
-Through gradient descent, the optimal $\theta_0$ and $\theta_1$ values are identified, minimizing the cost function and enhancing the linear regression model's performance.
-
-### Linear Regression with Gradient Descent
-
-In linear regression, gradient descent is applied to minimize the squared error cost function $J(\theta_0, \theta_1)$. The process involves calculating the partial derivatives of the cost function with respect to each parameter $\theta_0$ and $\theta_1$.
-
-## Partial Derivatives of the Cost Function
-The gradient of the cost function is computed as follows:
-
-- For the squared error cost function:
-
-$$\frac{\partial}{\partial \theta_j} J(\theta_0, \theta_1) = \frac{\partial}{\partial \theta_j} \frac{1}{2m} \sum_{i=1}^{m} (h_{\theta}(x^{(i)}) - y^{(i)})^2$$
-
-$$= \frac{\partial}{\partial \theta_j} \frac{1}{2m} \sum_{i=1}^{m} (\theta_0 + \theta_1x^{(i)} - y^{(i)})^2$$
-
-The partial derivatives for each $\theta_j$ are:
-
-- For $j=0$:
-
-$$\frac{\partial}{\partial \theta_0} J(\theta_0, \theta_1)=\frac{1}{m} \sum_{i=1}^{m} (h_{\theta}(x^{(i)}) - y^{(i)})$$
-
-- For $j=1$:
-
-$$\frac{\partial}{\partial \theta_1} J(\theta_0, \theta_1)=\frac{1}{m} \sum_{i=1}^{m} (h_{\theta}(x^{(i)}) - y^{(i)})x^{(i)}$$
-
-## Normal Equations Method
-
-For solving the minimization problem $\min J(\theta_0, \theta_1)$, the normal equations method offers an alternative to gradient descent. This numerical method provides a direct least-squares solution up to floating-point accuracy, avoiding the iterative approach of gradient descent. It can be faster for certain problems but is more complex and will be covered in detail later.
-
-Below is the Python code to generate mock data and solve the minimization problem $\min J(\theta_0, \theta_1)$ using the normal equations method.
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-
-# Generate mock data
-np.random.seed(42)
-X = 2 * np.random.rand(100, 1)
-y = 4 + 3 * X + np.random.randn(100, 1)
-
-# Add bias term (X0 = 1)
-X_b = np.c_[np.ones((100, 1)), X]
-
-# Normal Equations method
-theta_best = np.linalg.lstsq(X_b, y, rcond=None)[0]
-
-# Display the results
-print(f"Theta obtained by the Normal Equations method: {theta_best.ravel()}")
-
-# Plotting the results
-plt.figure(figsize=(10, 6))
-plt.plot(X, y, 'b.', label='Data Points')
-plt.plot(X, X_b.dot(theta_best), 'r-', label='Prediction', linewidth=2)
-plt.xlabel('X')
-plt.ylabel('y')
-plt.title('Linear Regression using Normal Equations')
-plt.legend()
-plt.show()
-```
-
-- The feature variable $X$ is generated as 100 random values between 0 and 2, using the $np.random.rand$ function and scaling by 2.
-- The target variable $y$ is generated using a linear relationship with the feature variable $X$, specifically $y = 4 + 3X$, and includes added Gaussian noise using $np.random.randn$ to simulate real-world data variability.
-- A bias term, represented as a column of ones, is added to the feature matrix $X$ to account for the intercept term in the linear regression model. This is achieved by concatenating the bias term with $X$ to form $X_b$.
-- The normal equations method is used to solve for the optimal parameters $\theta$. - A full-column-rank design has the analytic expression $(X_b^T X_b)^{-1}X_b^Ty$. The implementation uses a least-squares solver to avoid explicitly forming that inverse and to handle rank deficiency.
-- This approach avoids the iterative process used in gradient descent and provides a direct least-squares solution up to floating-point accuracy for the linear regression parameters.
-- The computed parameters $\theta_{\text{best}}$ are then printed to the console, showing the values obtained by the normal equations method.
-- To visualize the results, a plot is generated with matplotlib. The data points are plotted as blue dots, and the fitted linear regression line is plotted as a red line.
-
-![Normal Equation Fit](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/ad2629de-288d-41cf-8215-beabe9d08c82)
-
-## Extension of the Current Model
-
-The linear regression model can be extended to include multiple features. For example, in a housing model, features could include size, age, number of bedrooms, and number of floors. However, a challenge arises when dealing with more than three dimensions, as visualization becomes difficult. To effectively manage multiple features, linear algebra concepts like matrices and vectors are employed, facilitating calculations and interpretations in higher-dimensional spaces.
-
-## Worked Calculation: Cost, Gradient, and a Complete Fit
-
-Take $x=(1,2,3)$ and $y=(1,2,2)$. Including an intercept gives
+To see $J$ at work, fix $\theta_0=0$ for a moment and vary only the slope. The predictions are $\theta_1,2\theta_1,3\theta_1$. With $\theta_1=0.5$ they are $0.5,1,1.5$, the errors are $-0.5,-1,-0.5$, and
 
 $$
-X=\begin{bmatrix}1&1\\1&2\\1&3\end{bmatrix},
+J(0,0.5)=\frac{0.25+1+0.25}{6}=0.25.
+$$
+
+A flat line, $\theta_1=0$, has the cost $(1+4+4)/6=1.5$. The slope $\theta_1=1$ hits two houses and misses the third by 1, which costs $1/6\approx0.167$.
+
+![Three lines through the origin and the parabola of their costs](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/02_cost_of_a_slope.svg)
+
+The left panel lives in the world of houses and the right one in the world of parameters. A whole line on the left is one point on the right. Written out, the curve is
+
+$$
+J(0,\theta_1)=\frac{(\theta_1-1)^2+(2\theta_1-2)^2+(3\theta_1-2)^2}{6}=\frac{14\theta_1^2-22\theta_1+9}{6},
+$$
+
+a parabola with its lowest point at $\theta_1=22/28=11/14\approx0.786$. The cost there is $0.0595$, less than for any of the three lines we tried, although this line passes through none of the points.
+
+### Why Squares
+
+Squares give a smooth curve with a single lowest point, which makes the minimization easy. There is also a statistical reason. If the true prices scatter around a line with normally distributed errors, all of the same variance $\sigma^2$, then the logarithm of the probability of the data is a constant minus $\sum(h_\theta(x^{(i)})-y^{(i)})^2/(2\sigma^2)$. The line with the smallest sum of squares is then the one that makes the data most probable.
+
+The price is sensitivity to outliers. If a typing error turns the third price from 2 into 8, the best line changes from $0.67+0.5x$ to $-3.33+3.5x$. A single wrong number has made the slope seven times as steep.
+
+## The Shape of the Cost
+
+With both parameters free, $J$ is a surface over the plane of $\theta_0$ and $\theta_1$. The left panel below shows it for our three houses. It is a bowl, stretched into a long valley. The right panel shows the same bowl from above. Each curve is a *contour*, a set of lines that are equally bad.
+
+![The cost surface and its contours with the path of gradient descent](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/02_descent.svg)
+
+The valley runs from the upper left to the lower right because the parameters can stand in for each other. A line that is too steep but starts lower still passes near the houses. The two mistakes partly cancel, and the cost hardly notices.
+
+A surface like this has no false bottoms. The course illustrates gradient descent with a hilly landscape that has several valleys, but the cost of linear regression never looks like that. It is *convex*. Any point where the ground is flat is a lowest point.
+
+## Walking Downhill
+
+*Gradient descent* finds the lowest point without seeing the surface. Stand somewhere, measure the slope of the ground in each direction, take a step downhill, repeat. In symbols, for $j=0$ and $j=1$,
+
+$$
+\theta_j:=\theta_j-\alpha\frac{\partial}{\partial\theta_j}J(\theta_0,\theta_1).
+$$
+
+The partial derivative tells how $J$ changes if $\theta_j$ alone is increased a little. If it is positive, an increase makes things worse, and the minus sign makes $\theta_j$ smaller. If it is negative, $\theta_j$ grows. The number $\alpha>0$ is the *learning rate* and sets the length of the step.
+
+### The Two Derivatives
+
+Write $e^{(i)}=\theta_0+\theta_1x^{(i)}-y^{(i)}$ for the error at house $i$. The chain rule gives
+
+$$
+\frac{\partial}{\partial\theta_j}\frac1{2m}\sum_{i=1}^m\left(e^{(i)}\right)^2=\frac1m\sum_{i=1}^me^{(i)}\frac{\partial e^{(i)}}{\partial\theta_j},
+$$
+
+and here the 2 from the square has cancelled the $\frac12$. The error grows at the rate 1 with $\theta_0$ and at the rate $x^{(i)}$ with $\theta_1$. So
+
+$$
+\frac{\partial J}{\partial\theta_0}=\frac1m\sum_{i=1}^m\left(h_\theta(x^{(i)})-y^{(i)}\right),
 \qquad
-J(\theta)=\frac1{6}\|X\theta-y\|^2,
+\frac{\partial J}{\partial\theta_1}=\frac1m\sum_{i=1}^m\left(h_\theta(x^{(i)})-y^{(i)}\right)x^{(i)}.
+$$
+
+The first is the average error. The second is the average of error times size, so that large houses have more say about the slope.
+
+### Two Steps by Hand
+
+Start at $\theta=(0,0)$ with $\alpha=0.1$. All predictions are zero and the errors are $-1,-2,-2$. The derivatives are
+
+$$
+\frac{-1-2-2}{3}=-\frac53,
 \qquad
-\nabla J(\theta)=\frac13X^\top(X\theta-y).
+\frac{-1\cdot1-2\cdot2-2\cdot3}{3}=-\frac{11}3.
 $$
 
-At $\theta=(0,0)$, the residual is $(-1,-2,-2)$, the cost is $9/6=1.5$, and the gradient is $(-5/3,-11/3)$. A step with $\alpha=0.1$ produces $(1/6,11/30)$. Both gradient components must use the same original residual. Recomputing the residual after updating only the intercept would implement a different iteration.
+Both are negative, so both parameters grow: $\theta_0=0+0.1\cdot\frac53=0.1667$ and $\theta_1=0+0.1\cdot\frac{11}3=0.3667$. The cost falls from $1.5$ to $0.3276$.
 
-At the minimum, the normal equations are $X^\top X\theta=X^\top y$, or
+The predictions are now $0.5333,0.9,1.2667$ and the errors $-0.4667,-1.1,-0.7333$. The derivatives are $-0.7667$ and $-1.6222$. The second step leads to $\theta=(0.2433,0.5289)$, where the cost is $0.0949$.
+
+Note the order of the work. Both derivatives are computed from the same errors, and only then are both parameters changed. If we changed $\theta_0$ first and used the new value to compute the second derivative, $\theta_1$ would become $0.3333$ instead of $0.3667$. That is a different method. It may work too, but what is said here about steps and learning rates does not apply to it as it stands.
+
+### The Long Valley
+
+Now let it run.
+
+| step | $\theta_0$ | $\theta_1$ | $J$ |
+| --: | --: | --: | --: |
+| 0 | 0.0000 | 0.0000 | 1.500000 |
+| 1 | 0.1667 | 0.3667 | 0.327593 |
+| 2 | 0.2433 | 0.5289 | 0.094871 |
+| 10 | 0.3349 | 0.6457 | 0.035668 |
+| 100 | 0.5550 | 0.5491 | 0.028673 |
+| 1000 | 0.6667 | 0.5000 | 0.027778 |
+
+A few steps bring us to the floor of the valley, and hundreds are needed to walk along it. On the floor the derivatives are small, and so are the steps. After 100 steps the cost is within 4% of its final value, while $\theta_0$ is still wrong by a sixth. If you stop as soon as the cost changes by less than some small amount, you may stop here. That can be good enough for predictions, but the parameters are not yet right.
+
+## The Exact Answer
+
+For one variable we can also solve for the minimum. At the lowest point both derivatives are zero. The first one says that the errors average to zero, which means $\theta_0=\bar y-\theta_1\bar x$, where $\bar x$ and $\bar y$ are the means. The best line passes through the point of the means. Put this into the second condition and solve for the slope:
 
 $$
-\begin{bmatrix}3&6\\6&14\end{bmatrix}\theta
-=\begin{bmatrix}5\\11\end{bmatrix}.
+\theta_1=\frac{\sum_i(x^{(i)}-\bar x)(y^{(i)}-\bar y)}{\sum_i(x^{(i)}-\bar x)^2}.
 $$
 
-They give intercept $2/3$ and slope $1/2$. Predictions are $7/6,5/3,13/6$, whose residual squares sum to $1/6$. Hence $J=1/36$, while the conventional MSE is $1/18$. This difference is only the objective's factor of two.
+For our houses $\bar x=2$ and $\bar y=\frac53$. The numerator is $(-1)(-\frac23)+0\cdot\frac13+1\cdot\frac13=1$ and the denominator is $1+0+1=2$. So $\theta_1=\frac12$ and $\theta_0=\frac53-1=\frac23$. The predictions are $\frac76,\frac53,\frac{13}6$, the squared errors add up to $\frac16$, and $J=\frac1{36}=0.027778$, as in the table.
+
+Then why walk at all? Because the walk works for every cost function with a derivative, and formulas like this one are rare. Logistic regression has none, nor do neural networks. Linear regression is the place to learn the walk because we can check where it ends.
 
 ```python
 import numpy as np
 from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_squared_error
-x = np.array([1.0, 2.0, 3.0])
-y = np.array([1.0, 2.0, 2.0])
-X = np.column_stack([np.ones(3), x])
 
-def cost(theta):
-    return np.mean((X @ theta - y) ** 2) / 2
+size = np.array([1.0, 2.0, 3.0])  # 1000 square feet
+price = np.array([1.0, 2.0, 2.0])  # $100 000
 
-def gradient(theta):
-    return X.T @ (X @ theta - y) / len(y)
-theta = np.zeros(2)
-g0 = gradient(theta)
-first = theta - 0.1 * g0
-np.testing.assert_allclose(g0, [-5 / 3, -11 / 3])
-assert cost(first) < cost(theta)
-for _ in range(3000):
-    theta -= 0.1 * gradient(theta)
-least_squares = np.linalg.lstsq(X, y, rcond=None)[0]
-library = LinearRegression().fit(x[:, None], y)
-np.testing.assert_allclose(theta, [2 / 3, 1 / 2], atol=1e-08)
-np.testing.assert_allclose(theta, least_squares, atol=1e-08)
-np.testing.assert_allclose(X @ theta, library.predict(x[:, None]), atol=1e-08)
-np.testing.assert_allclose(cost(theta), 1 / 36)
-np.testing.assert_allclose(2 * cost(theta), mean_squared_error(y, X @ theta))
-print('first gradient:', g0, 'first update:', first)
-print('coefficients:', np.round(theta, 8), 'half-MSE:', round(cost(theta), 8))
+
+def cost(t0, t1):
+    return np.mean((t0 + t1 * size - price) ** 2) / 2
+
+
+def gradient(t0, t1):
+    error = t0 + t1 * size - price
+    return np.mean(error), np.mean(error * size)
+
+
+alpha = 0.1
+t0 = t1 = 0.0
+print("step  theta0  theta1  cost")
+for step in range(2001):
+    if step in (0, 1, 2, 10, 100, 1000, 2000):
+        print(f"{step:4d}  {t0:.4f}  {t1:.4f}  {cost(t0, t1):.6f}")
+    slope0, slope1 = gradient(t0, t1)  # both slopes before either update
+    t0, t1 = t0 - alpha * slope0, t1 - alpha * slope1
+
+# The same answer without a single step: slope = covariance / variance.
+dx, dy = size - size.mean(), price - price.mean()
+exact1 = (dx @ dy) / (dx @ dx)
+exact0 = price.mean() - exact1 * size.mean()
+library = LinearRegression().fit(size[:, None], price)
+print(
+    f"exact: theta0 = {exact0:.4f}, theta1 = {exact1:.4f}, cost = {cost(exact0, exact1):.6f}"
+)
+
+np.testing.assert_allclose(gradient(0.0, 0.0), [-5 / 3, -11 / 3])
+np.testing.assert_allclose([exact0, exact1], [2 / 3, 1 / 2])
+np.testing.assert_allclose([t0, t1], [exact0, exact1], atol=1e-8)
+np.testing.assert_allclose([library.intercept_, library.coef_[0]], [exact0, exact1])
+np.testing.assert_allclose(cost(exact0, exact1), 1 / 36)
 ```
 
-Three checks test different parts of the implementation. The initial gradient has a hand-computed value. The converged coefficients match a direct NumPy least-squares solve. The predictions and MSE match scikit-learn, which handles its intercept separately. Adding an intercept column to scikit-learn's inputs while also estimating its intercept would introduce redundant parameterization.
+The program compares three independent answers: the walk, the formula and scikit-learn. It also compares the first gradient with the one found by hand. If you write your own version, keep such checks. A wrong gradient often still goes downhill, only to the wrong place.
 
-## Why Scaling Changes Optimization
+## The Learning Rate
 
-The Hessian is $H=X^\top X/m$. It is positive semidefinite because $v^\top Hv=\|Xv\|^2/m\geq0$. Full column rank makes it positive definite and the coefficient solution unique. A rank-deficient design can have multiple minimizing coefficients with identical fitted values.
+Go back to the lines through the origin, where everything can be seen. The derivative of the parabola is $(14\theta_1-11)/3$, which is $\frac{14}3$ times the distance from the minimum. One step therefore multiplies the distance by
 
-For this quadratic objective, a constant step size between zero and $2/\lambda_{\max}(H)$ contracts error along every positive-curvature eigenvector. An excessively large step can oscillate or diverge even though the objective is convex. Very different eigenvalues make one step size progress slowly along the flatter direction.
+$$
+1-\frac{14}3\alpha.
+$$
 
-Centering and scaling features can reduce that disparity. Scaling changes the parameter coordinates, so a coefficient on a standardized feature must be converted before interpreting it in the original units. A lower training cost after more iterations demonstrates better optimization of this sample; predictive improvement still needs held-out evaluation.
+![Gradient descent on the parabola with a small, a large and a too large learning rate](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/02_step_size.svg)
+
+With $\alpha=0.05$ the factor is $0.77$, and we creep towards the minimum from one side. With $\alpha=0.35$ it is $-0.63$. Each step jumps across the valley, but lands closer than before. With $\alpha=0.45$ it is $-1.1$, and each jump lands higher on the opposite slope. The border is at $\alpha=\frac37\approx0.43$, where the factor is $-1$. The minimum attracts us only below it, although the parabola is as convex as can be.
+
+There is no need to reduce $\alpha$ on the way down. The steps get shorter by themselves, because the slope gets smaller.
+
+With two parameters the bowl has a steep direction and a flat one. The second derivatives of $J$ form the matrix
+
+```math
+H=\begin{bmatrix}1&\bar x\\ \bar x&\overline{x^2}\end{bmatrix}
+=\begin{bmatrix}1&2\\2&\frac{14}3\end{bmatrix},
+```
+
+where $\overline{x^2}$ is the mean of the squared sizes. Its eigenvalues, $5.55$ and $0.12$, are the curvatures across and along the valley. In each direction the distance is multiplied by one minus $\alpha$ times the curvature. The steep direction limits the learning rate to $2/5.55=0.36$. With $\alpha=0.1$ the distance along the valley shrinks by the factor $0.988$ per step, and a hundredfold reduction takes 381 steps. This is the reason for the crawl in the table. [Note 4](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/04_linear_regression_multiple_variables.md) shows how to make the bowl rounder.
+
+The same matrix explains the convexity. Its determinant is $\overline{x^2}-\bar x^2$, the variance of the sizes. As long as the houses do not all have the same size, both curvatures are positive and there is exactly one best line.
+
+## Real Data: Food Trucks
+
+The first programming exercise has data from 97 cities: the population and the profit of a food truck there. Losses count as negative profits. As in the exercise, we run 1500 steps with $\alpha=0.01$ from $\theta=(0,0)$.
+
+![Profit of food trucks against population with fitted lines, and the residuals](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/02_food_trucks.svg)
+
+The cost falls from $32.07$ to $4.483$ and we arrive at $\theta=(-3.63,1.17)$. The exact minimum is at $(-3.90,1.19)$ with the cost $4.477$. The walk has not quite arrived, and in the figure it hardly matters. For a city of 70 000 people both lines predict a profit of about 45 thousand dollars.
+
+For a city of 35 000 people the walk predicts $4520$ dollars and the exact line $2798$. Now it matters, and both numbers deserve distrust, because the smallest city in the data has 50 000 people. The exact line even claims that a truck loses money in any city below 33 000. That is the line being continued into a region where nobody has sold a sandwich.
+
+The right panel shows the *residuals* $y^{(i)}-h_\theta(x^{(i)})$, what the line leaves unexplained. They have no obvious bend, so a straight line is a reasonable choice. But they are not small. Their typical size is 30 thousand dollars, and one city of 61 000 people earns 142 thousand more than the line says. The line accounts for 70% of the variance of the profits. Something other than population matters as well, and with more than one feature we might capture it. This needs a more compact notation, and the [review of linear algebra](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/03_review_of_linear_algebra.md) provides it.
+
+Finally, the line describes how profit and population go together in these cities. It does not promise that a city will bring $1.19$ dollars more for each new inhabitant.
+
+## Questions
+
+**1.** In the [introduction](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/01_introduction_to_machine_learning.md) four houses with the sizes $1,1.5,2,2.5$ and the prices $200,260,350,390$ gave the line $69+132x$. Verify it.
+
+<details>
+<summary>Answer</summary>
+
+The means are $\bar x=1.75$ and $\bar y=300$. The deviations of the sizes are $-0.75,-0.25,0.25,0.75$ and those of the prices $-100,-40,50,90$. Their products add up to $75+10+12.5+67.5=165$, and the squared deviations of the sizes to $1.25$. So $\theta_1=165/1.25=132$ and $\theta_0=300-132\cdot1.75=69$.
+
+</details>
+
+**2.** For lines through the origin, which learning rate finds the minimum in a single step from anywhere? Why does this trick not carry over to two parameters?
+
+<details>
+<summary>Answer</summary>
+
+The factor $1-\frac{14}3\alpha$ is zero for $\alpha=\frac3{14}\approx0.214$. From $\theta_1=0$ the derivative is $-\frac{11}3$ and the step leads to $\frac{11}{14}$, the minimum.
+
+With two parameters there are two curvatures, $5.55$ and $0.12$. A single $\alpha$ can make only one of the two factors zero. The value for the steep direction is $0.18$, which leaves the distance along the valley almost unchanged. The value for the flat direction is more than 8 and diverges at once.
+
+</details>
+
+**3.** You express the prices in dollars instead of 100 thousand dollars. What happens to $\theta$, to $J$ and to the largest usable learning rate?
+
+<details>
+<summary>Answer</summary>
+
+All targets are multiplied by $c=10^5$. Both parameters are multiplied by $c$ and the cost by $c^2=10^{10}$. The matrix $H$ contains only the sizes, so the largest learning rate is still $0.36$. A stopping rule such as "stop when $J$ falls by less than $10^{-3}$" does change its meaning, and this is a reason to use a relative change.
+
+</details>
+
+**4.** Three houses all have the size 2 and the prices $1,2,2$. What are the best lines and what do they cost? What will gradient descent do?
+
+<details>
+<summary>Answer</summary>
+
+The variance of the sizes is zero and the formula for the slope is $0/0$. Every line gives the same prediction $p=\theta_0+2\theta_1$ to all three houses, and the best prediction is the mean $\frac53$. So all lines with $\theta_0+2\theta_1=\frac53$ are equally good. Their cost is half the variance of the prices, $\frac12\cdot\frac29=\frac19$.
+
+The bowl has become a trough with a level floor. Gradient descent walks to a point of the floor and stays there. Which point it reaches depends on where it started, not on the data.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+These notes follow the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford University and on Coursera.

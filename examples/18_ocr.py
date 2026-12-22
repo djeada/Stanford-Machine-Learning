@@ -1,37 +1,50 @@
 import numpy as np
 from sklearn.datasets import load_digits
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score
 from sklearn.model_selection import train_test_split
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-glyphs = {'I': np.array([[1, 1, 1], [0, 1, 0], [1, 1, 1.0]]), 'L': np.array([[1, 0, 0], [1, 0, 0], [1, 1, 1.0]]), 'T': np.array([[1, 1, 1], [0, 1, 0], [0, 1, 0.0]])}
-rng = np.random.default_rng(0)
-training = []
-labels = []
-for label, glyph in glyphs.items():
-    for _ in range(30):
-        training.append(np.clip(glyph + rng.normal(0, 0.08, glyph.shape), 0, 1).ravel())
-        labels.append(label)
-recognizer = KNeighborsClassifier(n_neighbors=1).fit(training, labels)
-strip = np.concatenate([part for c in 'ILT' for part in [glyphs[c], np.zeros((3, 1))]], axis=1)
-active = (strip > 0.5).any(axis=0)
-edges = np.diff(np.r_[False, active, False].astype(int))
-starts, ends = (np.flatnonzero(edges == 1), np.flatnonzero(edges == -1))
-crops = [strip[:, left:right].ravel() for left, right in zip(starts, ends)]
-recognized = ''.join(recognizer.predict(crops))
-assert recognized == 'ILT'
-np.testing.assert_array_equal(starts, [0, 4, 8])
-np.testing.assert_array_equal(ends, [3, 7, 11])
-print('segmented half-open column intervals:', [(int(a), int(b)) for a, b in zip(starts, ends)])
-print('recognized synthetic text:', recognized)
+
+# Handwritten digits of 8 by 8 pixels. Some are kept away from the classifier.
 digits = load_digits()
-X_train, X_test, y_train, y_test = train_test_split(digits.data, digits.target, test_size=0.25, stratify=digits.target, random_state=0)
-model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, C=1.0))
-model.fit(X_train, y_train)
-prediction = model.predict(X_test)
-accuracy = accuracy_score(y_test, prediction)
-assert prediction.shape == y_test.shape and accuracy > 0.85
-np.testing.assert_allclose(model.named_steps['standardscaler'].mean_, X_train.mean(axis=0))
-print('held-out digit accuracy:', round(accuracy, 6), 'test images:', len(y_test))
+X_train, X_test, y_train, y_test = train_test_split(
+    digits.images, digits.target, test_size=0.4, random_state=0, stratify=digits.target
+)
+reader = KNeighborsClassifier(3).fit(X_train.reshape(-1, 64), y_train)
+rng = np.random.default_rng(0)
+
+
+def house_number():
+    """Four unseen digits side by side, sometimes so close that they touch."""
+    chosen = rng.integers(len(X_test), size=4)
+    parts = []
+    for i in chosen:
+        parts += [X_test[i], np.zeros((8, rng.integers(0, 3)))]
+    return np.hstack(parts), X_test[chosen], y_test[chosen]
+
+
+def segment(strip):
+    """Stage 1: cut wherever a column is empty, and center each piece in 8 columns."""
+    ink = np.r_[0, strip.any(axis=0), 0]
+    starts, ends = np.flatnonzero(np.diff(ink) == 1), np.flatnonzero(np.diff(ink) == -1)
+    wide = np.pad(strip, ((0, 0), (4, 4)))
+    middles = (starts + ends) // 2 + 4
+    return np.array([wide[:, m - 4 : m + 4] for m in middles])
+
+
+def read(pieces):  # Stage 2: one digit at a time
+    return "".join(map(str, reader.predict(pieces.reshape(-1, 64))))
+
+
+whole = by_hand = 0
+for trial in range(1000):
+    strip, pieces, truth = house_number()
+    truth = "".join(map(str, truth))
+    whole += read(segment(strip)) == truth
+    by_hand += read(pieces) == truth  # what if somebody else did the cutting?
+    if trial < 3:
+        print("truth", truth, " found", read(segment(strip)))
+
+p = reader.score(X_test.reshape(-1, 64), y_test)
+print(f"single digits right:       {p:.1%}   (to the power 4: {p**4:.1%})")
+print(f"numbers right, cut by us:  {by_hand / 1000:.1%}")
+print(f"numbers right, whole chain: {whole / 1000:.1%}")
+assert whole < by_hand and abs(by_hand / 1000 - p**4) < 0.03

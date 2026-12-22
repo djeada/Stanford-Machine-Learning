@@ -1,22 +1,17 @@
-import numpy as np
+"""Judging a fitted model."""
 
+import numpy as np
 from algorithms import ModelBase
 
 
-def accuracy(test_x: np.ndarray, test_y: np.ndarray, model: ModelBase) -> float:
-    """
-    Computes the accuracy of the model on the test set.
+def accuracy(x: np.ndarray, y: np.ndarray, model: ModelBase) -> float:
+    """Fraction of the examples (rows of ``x``) that get the right label."""
+    # ravel: comparing shapes (m,) and (m, 1) would silently build an m x m table.
+    return float(np.mean(model.predict(x) == np.ravel(y)))
 
-    :param test_x: The test data.
-    :param test_y: The test labels.
-    :param model: The trained logistic regression model.
-    :return: The accuracy of the model on the test set.
-    """
 
-    # check how often model.predict(row) == test_y[row]
-    # return the percentage of correct predictions
-    correct = 0
-    for i in range(len(test_x)):
-        if model.predict(test_x[i]) == test_y[i]:
-            correct += 1
-    return correct / len(test_x)
+def confusion_matrix(x: np.ndarray, y: np.ndarray, model: ModelBase) -> np.ndarray:
+    """Count the answers: row = the digit in the image, column = the answer of the model."""
+    counts = np.zeros((10, 10), dtype=int)
+    np.add.at(counts, (np.ravel(y), model.predict(x)), 1)
+    return counts

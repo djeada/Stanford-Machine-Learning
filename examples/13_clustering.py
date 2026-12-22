@@ -1,32 +1,39 @@
 import numpy as np
 from sklearn.cluster import KMeans
-X = np.array([[0.0], [2.0], [8.0], [10.0]])
-initial = np.array([[0.0], [10.0]])
 
-def assign(X, centers):
-    distances = np.sum((X[:, None, :] - centers[None, :, :]) ** 2, axis=2)
-    return distances.argmin(axis=1)
 
-def update(X, labels, previous):
-    centers = previous.copy()
-    for k in range(len(centers)):
-        members = X[labels == k]
-        if len(members):
-            centers[k] = members.mean(axis=0)
-    return centers
+def k_means(X, centroids):
+    """Repeat the two steps until nothing moves; return the cost after each step."""
+    costs = []
+    while True:
+        squares = ((X[:, None] - centroids) ** 2).sum(axis=2)  # point i, centroid k
+        c = squares.argmin(axis=1)  # step 1: every point joins its nearest centroid
+        costs.append(squares.min(axis=1).mean())
+        moved = centroids.copy()
+        for k in np.unique(c):  # step 2: every centroid moves to the mean of its points
+            moved[k] = X[c == k].mean(axis=0)  # (a centroid without points stays put)
+        costs.append(((X - moved[c]) ** 2).sum(axis=1).mean())
+        if np.array_equal(moved, centroids):
+            return c, centroids, costs
+        centroids = moved
 
-def inertia(X, centers):
-    labels = assign(X, centers)
-    return np.sum((X - centers[labels]) ** 2)
-labels = assign(X, initial)
-centers = update(X, labels, initial)
-np.testing.assert_array_equal(labels, [0, 0, 1, 1])
-np.testing.assert_allclose(centers, [[1.0], [9.0]])
-np.testing.assert_allclose([inertia(X, initial), inertia(X, centers)], [8.0, 4.0])
-library = KMeans(n_clusters=2, init=initial, n_init=1, algorithm='lloyd', tol=1e-12).fit(X)
-np.testing.assert_allclose(np.sort(library.cluster_centers_[:, 0]), [1.0, 9.0])
-np.testing.assert_allclose(library.inertia_, inertia(X, centers))
-empty = np.array([[0.0], [10.0], [100.0]])
-assert np.isfinite(update(X, assign(X, empty), empty)).all()
-print('assignments:', labels, 'updated centers:', centers.ravel())
-print('inertia/course distortion:', library.inertia_, library.inertia_ / len(X))
+
+# Four numbers on a line, and both centroids start among the small ones.
+line = np.array([[0.0], [2.0], [8.0], [10.0]])
+c, centroids, costs = k_means(line, line[:2])
+print("groups", c, "centroids", centroids.ravel())
+print("cost after each step:", np.round(costs, 3))
+np.testing.assert_allclose(centroids.ravel(), [1, 9])
+assert all(np.diff(costs) <= 0)  # neither step can make the cost larger
+
+# The corners of a wide rectangle: a bad start is never repaired.
+corners = np.array([[0.0, 0.0], [0.0, 1.0], [4.0, 0.0], [4.0, 1.0]])
+good = k_means(corners, corners[[0, 2]])  # a left corner and a right corner
+bad = k_means(corners, corners[[0, 1]])  # both corners on the left
+print("good start", good[0], good[2][-1], "  bad start", bad[0], bad[2][-1])
+assert (good[2][-1], bad[2][-1]) == (0.25, 4.0)
+
+# scikit-learn tries several starts and reports the sum of squares, not the mean.
+library = KMeans(n_clusters=2, n_init=10, random_state=0).fit(corners)
+print("scikit-learn:", library.inertia_, "/ 4 =", library.inertia_ / 4)
+np.testing.assert_allclose(library.inertia_ / 4, good[2][-1])

@@ -1,14 +1,13 @@
-""""
+""" "
 The goal of this module is to implement all the visualization
 tools needed to graph the data and results of the computations
 for the Task 8 from the coding homeworks in the Machine Learning
 course on coursera.com.
 """
 
-import numpy as np
-import matplotlib.pyplot as plt
-
 import algorithms
+import matplotlib.pyplot as plt
+import numpy as np
 
 
 def plot_data(data: tuple, title: str = "Scatter Plot Of Training Data") -> None:

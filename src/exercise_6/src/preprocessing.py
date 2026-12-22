@@ -1,216 +1,204 @@
-""""
-The goal of this module is to implement all readers and parser
-needed to import the data for the Task 6 from the coding homeworks
-in the Machine Learning course on coursera.com.
-"""
+"""Reading the data of exercise 6, and turning an email into a feature vector."""
 
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Tuple
+
 import numpy as np
 import scipy.io
-import re
-from abc import ABC, abstractmethod
-from dataclasses import dataclass
 
 
 def read_data(
-    path: Path, column_names: Tuple[str, ...] = ("X", "y")
-) -> Tuple[np.ndarray, ...]:
-    """
-    Reads the data from a CSV file and returns the data as a numpy array.
-    :param path: The path to the CSV file.
-    :param column_names: The names of the columns to read.
-    :return: The data as a tuple of numpy arrays.
-    """
-
-    raw_data = scipy.io.loadmat(str(path))
-    return tuple(raw_data[column_name] for column_name in column_names)
-
-
-def include_intercept(x: np.ndarray) -> np.ndarray:
-    """
-    Prepends a column of ones to the input array.
-    :param x: The input array.
-    :return: The input array with a column of ones prepended.
-    """
-
-    if x.ndim == 1:
-        x = x[:, np.newaxis]
-
-    return np.insert(x, 0, 1, axis=1)
+    path: Path, column_names: tuple[str, ...] = ("X", "y")
+) -> tuple[np.ndarray, ...]:
+    """Read variables from a MATLAB file. A single column becomes a flat vector."""
+    raw_data = scipy.io.loadmat(path)
+    columns = (raw_data[name] for name in column_names)
+    return tuple(c.ravel() if c.shape[1] == 1 else c for c in columns)
 
 
 @dataclass
 class ClassifiedData:
-    """
-    Data separated into positive and negative classes.
-    """
+    """The examples of the two classes, separated."""
 
     positive: np.ndarray
     negative: np.ndarray
 
     @classmethod
-    def from_data(cls, x: np.ndarray, y: np.ndarray) -> "Data":
-        """
-        Creates a Data object from the input and output arrays.
-        :param x: The input array.
-        :param y: The output array.
-        :return: A Data object.
-        """
-
-        positive = x[(y == 1).flatten()]
-        negative = x[(y == 0).flatten()]
-
-        return cls(positive, negative)
+    def from_data(cls, x: np.ndarray, y: np.ndarray) -> "ClassifiedData":
+        y = np.ravel(y)
+        return cls(x[y == 1], x[y == 0])
 
 
-class WordCleanerBase(ABC):
-    @abstractmethod
-    def clean(self, word: str) -> str:
-        """
-        Clean the word.
-        :param word: The word to clean.
-        :return: The cleaned word.
-        """
-        pass
-
-
-class HtmlTagsStripper(WordCleanerBase):
-    def clean(self, word: str) -> str:
-        """
-        Strip the HTML tags from the word.
-        :param word: The word to strip.
-        :return: The stripped word.
-        """
-        return re.sub("<[^<>]+>", " ", word)
-
-
-class DigitsReplacer(WordCleanerBase):
-    def clean(self, word: str) -> str:
-        """
-        Replace the digits in the word with the word 'number'.
-        :param word: The word to replace the digits in.
-        :return: The word with the digits replaced.
-        """
-        return re.sub("[0-9]+", "number", word)
-
-
-class DollarSignsReplacer(WordCleanerBase):
-    def clean(self, word: str) -> str:
-        """
-        Replace the dollar signs in the word with the word 'dollar'.
-        :param word: The word to replace the dollar signs in.
-        :return: The word with the dollar signs replaced.
-        """
-        return re.sub("[$]+", "dollar", word)
-
-
-class UrlsReplacer(WordCleanerBase):
-    def clean(self, word: str) -> str:
-        """
-        Replace the URLs in the word with the word 'httpaddr'.
-        :param word: The word to replace the URLs in.
-        :return: The word with the URLs replaced.
-        """
-        return re.sub("(http|https)://[^\s]*", "httpaddr", word)
-
-
-class EmailAddressesReplacer(WordCleanerBase):
-    def clean(self, word: str) -> str:
-        """
-        Replace the email addresses in the word with the word 'contentaddr'.
-        :param word: The word to replace the email addresses in.
-        :return: The word with the email addresses replaced.
-        """
-        return re.sub("[^\s]+@[^\s]+", "contentaddr", word)
+def read_vocabulary(path: Path) -> list[str]:
+    """Read lines such as "86<tab>anyon" and return the words in their order."""
+    return [line.split("\t")[1] for line in Path(path).read_text().splitlines()]
 
 
 class WordCleaner:
-    def __init__(
-        self,
-        cleaners: list = [
-            HtmlTagsStripper(),
-            DigitsReplacer(),
-            DollarSignsReplacer(),
-            UrlsReplacer(),
-            EmailAddressesReplacer(),
-        ],
-    ):
-        """
-        Initialize the word cleaner.
-        :param cleaners: The cleaners to clean the words.
-        """
-        self.cleaners = cleaners
+    """Lower-case a text and replace what is different in every email by a fixed word."""
 
-    def clean(self, word: str) -> str:
-        """
-        Clean the word.
-        :param word: The word to clean.
-        :return: The cleaned word.
-        """
-        word = word.lower()
-        for cleaner in self.cleaners:
-            word = cleaner.clean(word)
+    # HTML tags go first. In <a href=http://...> the pattern for web addresses would
+    # otherwise swallow the closing bracket, and the tag would stay in the text.
+    REPLACEMENTS = (
+        (r"<[^<>]+>", " "),  # HTML tags
+        (r"https?://\S*", "httpaddr"),
+        (r"\S+@\S+", "emailaddr"),
+        (r"[0-9]+", "number"),
+        (r"[$]+", "dollar"),
+    )
+
+    def clean(self, text: str) -> str:
+        text = text.lower()
+        for pattern, replacement in self.REPLACEMENTS:
+            text = re.sub(pattern, replacement, text)
+        return text
+
+
+class PorterStemmer:
+    """Cut English words down to their stem, so that "includes" and "including" agree.
+
+    This is the algorithm of M. F. Porter, "An algorithm for suffix stripping" (1980),
+    with the two small changes of his own later program ("bli" and "logi" in step 2).
+    The vocabulary of the exercise was made with it. The result need not be a word:
+    "anyone" becomes "anyon".
+    """
+
+    STEP_2 = (
+        ("ational", "ate"), ("tional", "tion"), ("enci", "ence"), ("anci", "ance"),
+        ("izer", "ize"), ("bli", "ble"), ("alli", "al"), ("entli", "ent"), ("eli", "e"),
+        ("ousli", "ous"), ("ization", "ize"), ("ation", "ate"), ("ator", "ate"),
+        ("alism", "al"), ("iveness", "ive"), ("fulness", "ful"), ("ousness", "ous"),
+        ("aliti", "al"), ("iviti", "ive"), ("biliti", "ble"), ("logi", "log"),
+    )  # fmt: skip
+    STEP_3 = (
+        ("icate", "ic"), ("ative", ""), ("alize", "al"), ("iciti", "ic"), ("ical", "ic"),
+        ("ful", ""), ("ness", ""),
+    )  # fmt: skip
+    STEP_4 = tuple(
+        (suffix, "")
+        for suffix in [
+            "ement",
+            "ance",
+            "ence",
+            "able",
+            "ible",
+            "ment",
+            "ant",
+            "ent",
+            "ism",
+            "ate",
+            "iti",
+            "ous",
+            "ive",
+            "ize",
+            "al",
+            "er",
+            "ic",
+            "ou",
+        ]
+    )
+
+    @staticmethod
+    def _shape(word: str) -> str:
+        """Write c for each consonant and v for each vowel; y after a consonant is a vowel."""
+        shape = ""
+        for letter in word:
+            vowel = letter in "aeiou" or (letter == "y" and shape.endswith("c"))
+            shape += "v" if vowel else "c"
+        return shape
+
+    def _measure(self, stem: str) -> int:
+        """How often a vowel is followed by a consonant, roughly the number of syllables."""
+        return self._shape(stem).count("vc")
+
+    def _is_short(self, stem: str) -> bool:
+        """Does it end like "hop", with consonant, vowel, consonant (not w, x or y)?"""
+        return self._shape(stem).endswith("cvc") and stem[-1] not in "wxy"
+
+    def _replace(
+        self, word: str, rules: Sequence[tuple[str, str]], minimum: int
+    ) -> str:
+        """Apply the rule with the longest matching suffix if enough of the word is left."""
+        for suffix, replacement in sorted(rules, key=lambda rule: -len(rule[0])):
+            if word.endswith(suffix):
+                stem = word.removesuffix(suffix)
+                return stem + replacement if self._measure(stem) >= minimum else word
         return word
 
+    def stem(self, word: str) -> str:
+        if len(word) <= 2:
+            return word
 
-def read_text_file(path: Path) -> list:
-    """
-    Reads the content from the file specified by the path.
+        # Step 1: plurals, -ed and -ing, and y at the end.
+        if word.endswith(("sses", "ies")):
+            word = word[:-2]
+        elif word.endswith("s") and not word.endswith("ss"):
+            word = word[:-1]
+        if word.endswith("eed"):
+            if self._measure(word[:-3]) > 0:
+                word = word[:-1]
+        else:
+            for suffix in ("ed", "ing"):
+                stem = word.removesuffix(suffix)
+                if stem != word and "v" in self._shape(stem):
+                    word = self._repair(stem)
+                    break
+        if word.endswith("y") and "v" in self._shape(word[:-1]):
+            word = word[:-1] + "i"
 
-    :param path: The path to the text file.
-    :return: The content of the text file.
-    """
-    path = Path(path)
-    content = path.read_text()
-    content = content.splitlines()
-    content = [line.split("\t")[-1] for line in content]
-    return content
+        # Steps 2 to 4: longer endings, one layer at a time.
+        word = self._replace(word, self.STEP_2, 1)
+        word = self._replace(word, self.STEP_3, 1)
+        if word.endswith(("sion", "tion")):
+            word = word[:-3] if self._measure(word[:-3]) > 1 else word
+        else:
+            word = self._replace(word, self.STEP_4, 2)
+
+        # Step 5: a last e, and a double l.
+        if word.endswith("e"):
+            stem = word[:-1]
+            if self._measure(stem) > 1 or (
+                self._measure(stem) == 1 and not self._is_short(stem)
+            ):
+                word = stem
+        if word.endswith("ll") and self._measure(word) > 1:
+            word = word[:-1]
+        return word
+
+    def _repair(self, stem: str) -> str:
+        """Tidy up what is left after -ed or -ing: "hopp" -> "hop", "fil" -> "file"."""
+        if stem.endswith(("at", "bl", "iz")):
+            return stem + "e"
+        double = len(stem) > 1 and stem[-1] == stem[-2] and self._shape(stem)[-1] == "c"
+        if double and stem[-1] not in "lsz":
+            return stem[:-1]
+        if self._measure(stem) == 1 and self._is_short(stem):
+            return stem + "e"
+        return stem
 
 
 class Tokenizer:
-    """
-    Tokenizes the words in the input text.
-    """
+    """Split a cleaned text into stems and look them up in the vocabulary."""
 
-    def __init__(self, vocabulary: list):
-        """
-        Initialize the tokenizer.
-        :param vocabulary: The vocabulary to filter the tokens.
-        """
-        self.vocabulary = vocabulary
+    SEPARATORS = re.compile(r"[\s@$/#.\-:&*+=\[\]?!(){},'\">_<;%]+")
 
-    def tokenize(self, content: str) -> list:
-        """
-        Tokenizes the content.
-        :param content: The content to tokenize.
-        :return: The tokens.
-        """
-        tokens = []
-        words = re.split(
-            r"\s|@|\$|/|#|\.|-|:|&|\*|\+|=|\[|\?|!|\(|\)|}|,|'|\"|>|_|<|;|%", content
-        )
+    def __init__(self, vocabulary: Sequence[str]):
+        self.index = {word: i for i, word in enumerate(vocabulary)}
+        self.stemmer = PorterStemmer()
 
-        for word in words:
-            alphanumeric = re.compile(r"[^a-zA-Z0-9]")
-            word = alphanumeric.sub("", word)  # remove non-alphanumeric characters
+    def stems(self, content: str) -> list[str]:
+        words = (re.sub("[^a-zA-Z0-9]", "", w) for w in self.SEPARATORS.split(content))
+        return [self.stemmer.stem(word) for word in words if word]
 
-            # check if the word is in the vocabulary
-            for i, vocab_word in enumerate(self.vocabulary):
-                if vocab_word in word:
-                    tokens.append(i)
-                    break
-
-        return tokens
+    def tokenize(self, content: str) -> list[int]:
+        """The positions in the vocabulary, counted from 0. Unknown words are left out."""
+        return [self.index[stem] for stem in self.stems(content) if stem in self.index]
 
 
-def extract_features(tokens: list, num_words: int) -> np.ndarray:
-    """
-    Extracts the features from the tokens.
-    :param tokens: The tokens to extract the features from.
-    :param num_words: The number of words in the vocabulary.
-    :return: The features.
-    """
+def extract_features(tokens: Sequence[int], num_words: int) -> np.ndarray:
+    """A vector with a 1 for every vocabulary word that occurs, and 0 elsewhere."""
     features = np.zeros(num_words)
-    features[tokens] = 1
+    features[np.asarray(tokens, dtype=int)] = 1
     return features

@@ -1,45 +1,35 @@
-""""
-The goal of this module is to implement all readers and parser
-needed to import the data for the Task 8 from the coding homeworks
-in the Machine Learning course on coursera.com.
-"""
+"""Reading the data of exercise 8."""
 
 from pathlib import Path
-from typing import Tuple, List
+
 import numpy as np
 import scipy.io as sio
 
 
 def read_data(
-    path: Path, column_names: Tuple[str, ...] = ("X",)
-) -> Tuple[np.ndarray, ...]:
+    path: Path, column_names: tuple[str, ...] = ("X",)
+) -> tuple[np.ndarray, ...]:
+    """Read variables from a MATLAB file. A single column becomes a flat vector."""
+    data = sio.loadmat(path)
+    columns = (data[name] for name in column_names)
+    return tuple(c.ravel() if c.shape[1] == 1 else c for c in columns)
+
+
+def read_ratings(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read the ratings Y (movies x users) and the mask R that says where there is one.
+
+    The file stores R as the numbers 0 and 1. As an index, NumPy takes these for the
+    positions 0 and 1, so R has to become True and False.
     """
-    Reads the data from the file.
-
-    :param path: The path to the file.
-    :param column_names: The names of the columns.
-    :return: The data.
-    """
-    data = sio.loadmat(str(path))
-    return tuple(data[column_name] for column_name in column_names)
+    y, r = read_data(path, ("Y", "R"))
+    return y.astype(float), r.astype(bool)
 
 
-def read_text_file(path: Path) -> List[str]:
-    """
-    Reads the text file.
-
-    :param path: The path to the file.
-    :return: The lines of the file as a list of strings.
-    """
-    content = path.read_text(encoding="ascii", errors="surrogateescape")
-    return content.splitlines()
+def read_text_file(path: Path) -> list[str]:
+    """Read the lines of a text file. The accents in the film titles are in Latin-1."""
+    return Path(path).read_text(encoding="latin-1").splitlines()
 
 
-def strip_ids(ids: List[str]) -> List[str]:
-    """
-    Strips the ids from the lines.
-
-    :param ids: The list of ids.
-    :return: The list of ids without the prefix.
-    """
-    return [" ".join(id_.split(" ")[1:]) for id_ in ids]
+def strip_ids(ids: list[str]) -> list[str]:
+    """Turn "1 Toy Story (1995)" into "Toy Story (1995)"."""
+    return [line.split(" ", 1)[1].strip() for line in ids]

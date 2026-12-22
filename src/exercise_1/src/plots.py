@@ -1,160 +1,126 @@
-"""
-The goal of this module is to implement all the visualization
-tools needed to graph the data and results of the computations
-for the Task 1 from the coding homeworks in the Machine Learning
-course on coursera.com.
-"""
-from typing import Tuple, List
+"""Figures for exercise 1, in the style that the notes use (tools/mlviz.py)."""
 
-import numpy as np
-import matplotlib.pyplot as plt
+import sys
+from collections.abc import Sequence
+from pathlib import Path
 
 import algorithms
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import LogNorm
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "tools"))
+from mlviz import BLUES, C, use_style
+
+use_style()
 
 
 def scatter(
     x: np.ndarray, y: np.ndarray, title: str, x_label: str = "x", y_label: str = "y"
 ) -> None:
-    """
-    Plots the data as a scatter plot.
-
-    :param x: The x values.
-    :param y: The y values.
-    :param title: The title of the plot.
-    :param x_label: The label of the x axis.
-    :param y_label: The label of the y axis.
-    """
-    plt.figure(figsize=(10, 6))
-    plt.scatter(x, y, marker="x", c="r", s=100)
-    plt.ylabel(y_label)
-    plt.xlabel(x_label)
-    plt.title(title)
+    """Plot one feature against the target."""
+    _, ax = plt.subplots()
+    ax.scatter(x, y, s=28, color=C.blue, alpha=0.75)
+    ax.set(title=title, xlabel=x_label, ylabel=y_label)
     plt.show()
 
 
 def plot_regression_fit(
     x: np.ndarray,
     y: np.ndarray,
-    model: algorithms.LinearRegressionBase,
-    title: str = "Training Data With Linear Regression Fit",
-    x_label="x",
-    y_label="y",
+    models: dict[str, algorithms.LinearRegressionBase],
+    title: str = "Data and fitted line",
+    x_label: str = "x",
+    y_label: str = "y",
 ) -> None:
-
-    """
-    Plots the training data and the regression fit.
-
-    :param x: The x values of the data.
-    :param y: The y values of the data.
-    :param model: The model used to fit the data.
-    :param title: The title of the plot.
-    :param x_label: The label of the x axis.
-    :param y_label: The label of the y axis.
-    """
-    plt.figure(figsize=(10, 6))
-    plt.scatter(x[:, 1], y, marker="x", c="r", s=100)
-    plt.plot(x[:, 1], model.predict(x), c="b")
-    plt.ylabel(y_label)
-    plt.xlabel(x_label)
-    plt.title(title)
-    # add legend with string representation of the model
-    plt.legend(["Training Data", str(model)])
+    """Plot the data with one line per entry of ``models`` (name -> fitted model)."""
+    _, ax = plt.subplots()
+    ax.scatter(x[:, 1], y, s=28, color=C.blue, alpha=0.6, label="data")
+    ends = np.array([x[:, 1].min(), x[:, 1].max()])
+    design = np.column_stack([np.ones(2), ends])
+    for (name, model), color, style in zip(
+        models.items(), [C.orange, C.aqua], ["-", "--"]
+    ):
+        ax.plot(
+            ends, model.predict(design), style, color=color, label=f"{name}: {model}"
+        )
+    ax.set(title=title, xlabel=x_label, ylabel=y_label)
+    ax.legend()
     plt.show()
 
 
 def plot_cost_function(
-    cost_history: np.ndarray, title: str = "Cost Function Convergence"
+    histories: dict[str, Sequence[float]],
+    title: str = "Cost during gradient descent",
+    log: bool = False,
 ) -> None:
-    """
-    Plot the cost function convergence.
-
-    :param cost_history: The cost function history.
-    :param title: The title of the plot.
-    """
-
-    plt.figure(figsize=(10, 6))
-    plt.scatter(np.arange(cost_history.size), cost_history, marker="o", c="g", s=10)
-    plt.xlabel("Iterations")
-    plt.ylabel("Cost J")
-    plt.title(title)
+    """Plot cost against iteration, one curve per entry of ``histories``."""
+    _, ax = plt.subplots()
+    for name, history in histories.items():
+        ax.plot(history, label=name)
+    if log:
+        ax.set_yscale("log")
+    ax.set(title=title, xlabel="iteration", ylabel=r"cost $J(\theta)$")
+    if len(histories) > 1:
+        ax.legend()
     plt.show()
+
+
+def _cost_grid(x, y, theta_0, theta_1):
+    """J for every pair of parameters; row index = theta_1, column index = theta_0."""
+    thetas = np.stack(np.meshgrid(theta_0, theta_1), axis=-1)
+    errors = thetas @ x.T - y
+    return (errors**2).mean(axis=-1) / 2
 
 
 def plot_cost_function_3d(
-    model: algorithms.LinearRegressionBase,
+    model: algorithms.LinearRegressionGD,
     x: np.ndarray,
     y: np.ndarray,
-    title: str = "Surface Plot Of Cost Function",
+    title: str = "The cost over both parameters",
 ) -> None:
-    """
-    Plot the surface plot of the cost function. The surface plot is represented as a 3D surface.
+    """Show J as a surface, and the same valley from above with the path of the descent."""
+    theta_0, theta_1 = np.linspace(-10, 10, 81), np.linspace(-1, 4, 81)
+    costs = _cost_grid(x, y, theta_0, theta_1)
+    path = np.array(model.theta_history)
 
-    Args:
-      data:
-        A tuple consisting of theta0, theta1, x and y arrays.
-      title:
-        A string that serves as both the plot's title and the saved figure's filename.
+    fig = plt.figure(figsize=(11, 4.8))
+    ax = fig.add_subplot(1, 2, 1, projection="3d")
+    ax.plot_surface(*np.meshgrid(theta_0, theta_1), costs, cmap=BLUES, alpha=0.85)
+    ax.view_init(elev=28, azim=-125)
+    ax.set(title=title, xlabel=r"$\theta_0$", ylabel=r"$\theta_1$")
+    ax.text2D(0.02, 0.86, r"height: $J(\theta)$", transform=ax.transAxes, color=C.gray)
 
-    Returns:
-      None
-    """
-    model = model.copy()  # copy the model to avoid changing the original model
-    theta_history, cost_history = np.array(model.theta_history), model.cost_history
-
-    x_range = np.arange(-1, 4, 0.2)
-    y_range = np.arange(-10, 10, 0.5)
-
-    x_values = [x for x in x_range for _ in y_range]
-    y_values = [y for _ in x_range for y in y_range]
-    z_values = []
-    for x_val, y_val in zip(x_values, y_values):
-        model.theta = np.array([y_val, x_val])
-        z_values.append(model.cost(x, y))
-
-    fig = plt.figure(figsize=(12, 12))
-    ax = fig.add_subplot(projection="3d")
-    ax.invert_xaxis()
-
-    # use gradient for plot color
-    ax.plot_surface(
-        np.array(x_values).reshape(len(x_range), len(y_range)),
-        np.array(y_values).reshape(len(x_range), len(y_range)),
-        np.array(z_values).reshape(len(x_range), len(y_range)),
-        cmap="viridis",
-        alpha=0.5,
+    ax = fig.add_subplot(1, 2, 2)
+    ax.contour(
+        theta_0,
+        theta_1,
+        costs,
+        levels=np.geomspace(4.6, 600, 16),
+        cmap=BLUES,
+        norm=LogNorm(1, 600),
     )
-
-    plt.scatter(
-        theta_history[:, 1],
-        theta_history[:, 0],
-        cost_history,
-        c="r",
-        marker="x",
-        label="Gradient Descent",
+    ax.plot(*path.T, color=C.orange, label=f"{len(path) - 1} steps")
+    ax.plot(*path[0], "o", color=C.orange, mfc="white", label="start")
+    ax.plot(*path[-1], "o", color=C.orange, label="end")
+    ax.plot(
+        *np.linalg.lstsq(x, y, rcond=None)[0],
+        "x",
+        color=C.ink,
+        mew=2,
+        label="exact minimum",
     )
-
-    plt.xlabel(r"$\theta_0$")
-    plt.ylabel(r"$\theta_1$")
-    ax.set_zlabel("Cost J")
-    plt.legend()
-    plt.title(title)
+    ax.set(title="Seen from above", xlabel=r"$\theta_0$", ylabel=r"$\theta_1$")
+    ax.legend(loc="upper right", frameon=True, framealpha=1, edgecolor="white")
+    fig.tight_layout()
     plt.show()
 
 
-def plot_histogram(x: np.ndarray, title: str = "Histogram") -> None:
-    """
-    Plots the histogram of the data.
-
-    :param x: The data.
-    :param title: The title of the plot.
-    """
-    plt.figure(figsize=(10, 6))
-
-    for i in range(x.shape[-1]):
-        plt.hist(x[:, i], label=f"col{i}")
-
-    plt.xlabel("Column Value")
-    plt.ylabel("Counts")
-    plt.legend()
-    plt.title(title)
+def plot_histogram(x: np.ndarray, names: Sequence[str], title: str = "") -> None:
+    """Histograms of all columns of ``x`` on one shared axis, to compare their scales."""
+    _, ax = plt.subplots()
+    for column, name, color in zip(x.T, names, [C.blue, C.orange, C.aqua]):
+        ax.hist(column, bins=12, color=color, alpha=0.6, label=name)
+    ax.set(title=title, xlabel="value", ylabel="number of houses")
+    ax.legend()
     plt.show()

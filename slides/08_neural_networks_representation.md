@@ -1,373 +1,233 @@
-# Neural Networks Introduction
+# Neural Networks: Representation
 
-A neural network composes parameterized transformations of its input. A hidden layer can learn combinations of features, and a nonlinear activation prevents the entire network from collapsing into one linear map. The appropriate architecture depends on the task, sample size, and computational constraints; a linear classifier can remain effective with thousands of features.
+Show a child a handwritten 5 and it says "five". A computer receives 400 numbers, the gray levels of 20 by 20 pixels, and has to come to the same conclusion. Which formula turns these numbers into a digit?
 
-A neural network comprises an intricate architecture of neurons, analogous to the brain's neural cells, linked through synaptic connections. These connections facilitate the transmission and processing of information across the network. The basic structure of a neural network includes:
+Logistic regression on the raw pixels gets surprisingly far, but it can only add up evidence pixel by pixel. "Dark here *and* light there" is beyond it, unless we supply products of pixels as new features. With an image of 50 by 50 pixels, that is 2500 inputs, there are already 3 126 250 products of two pixels. In colour there are 7500 inputs and 28 million products. Most of them are useless, and we do not know which.
 
-- **Input Layer:** Serves as the entry point for data into the network.
-- **Hidden Layers:** Intermediate layers that perform computations and feature transformations.
-- **Output Layer:** Produces the final output of the network.
+A *neural network* builds its own features. It feeds the outputs of several logistic regressions into another one. In this note we see what such a stack can express, with weights chosen by hand. How the weights are found from data is the topic of the [next note](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/09_neural_networks_learning.md).
 
-Each neuron in these layers applies a weighted sum to its inputs, followed by a nonlinear activation function. The weights of these connections are represented by the matrix $\theta$, while the constant bias input is denoted as $x_0=1$, with its learned bias coefficient included in the weights. These parameters are learned during the training process, enabling the network to capture complex patterns and relationships within the data.
+## One unit
 
-## Mathematical Representation
-
-Consider a neural network with $L$ layers, each layer $l$ having $s_l$ units (excluding the bias unit). The activation of unit $i$ in layer $l$ is denoted as $a_i^{(l)}$. The activation function applied at each neuron is usually a nonlinear function like the sigmoid or ReLU function. The cost function for a neural network, often a function like cross-entropy or mean squared error, is minimized during the training process to adjust the weights $\theta$.
-
-## Significance in Computer Vision
-
-Neural networks particularly shine in domains like computer vision, where data often involves high-dimensional input spaces. For instance, an image with a resolution of 50x50 pixels, considering only grayscale values, translates to 2,500 features. If we incorporate color channels (RGB), the feature space expands to 7,500 dimensions. Linear methods can process such vectors efficiently, but a raw-pixel linear boundary has limited representational structure. Neural networks introduce learned nonlinear features, while convolutional layers can share local filters across image positions. These are modeling choices, not a guarantee that a network will outperform a linear baseline.
-
-## Neuroscience Inspiration
-
-The biological analogy motivates names such as neuron, connection, and activation. The implemented learning rule is specified by matrix operations, a loss, and an optimizer. Those definitions let us calculate predictions and derivatives directly, without assuming a general model of biological cognition.
-
-## Model Representation I
-
-### Neuron Model in Biology
-
-In biological terms, a neuron consists of three main parts:
-
-- **Cell Body:** Central part of a neuron where inputs are aggregated.
-- **Dendrites:** Input wires which receive signals from other neurons.
-- **Axon:** Output wire that transmits signals to other neurons.
-
-Biological neurons process signals through a combination of electrical and chemical means, sending impulses (or spikes) along the axon as a response to input stimuli received through dendrites.
-
-![Biological Neuron Diagram](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/neuron.png)
-
-### Artificial Neural Network: Neuron Representation
-
-In artificial neural networks, the neuron or 'node' functions similarly to its biological counterpart but in a simplified and abstracted manner:
-
-- **Inputs:** Received through 'input wires', akin to dendrites.
-- **Computation:** Performed by a logistic unit within the neuron.
-- **Output:** Sent down 'output wires', similar to the axon.
-
-Each neuron in an artificial neural network processes its inputs using a weighted sum and an activation function. The result is then passed on to subsequent neurons or to the output layer.
-
-![Artificial Neuron Diagram](https://user-images.githubusercontent.com/37275728/201517992-cdc14304-2af9-4821-bcae-71caa1a62663.png)
-
-### Mathematical Model of a Neuron
-
-Consider a neuron with inputs represented as a vector $x$, where $x_0$ is the bias unit:
+The building block is logistic regression, now called a *unit* or neuron. It takes inputs $x_1,\ldots,x_n$, adds the constant $x_0=1$, forms a weighted sum and applies the sigmoid:
 
 $$
-x = \begin{bmatrix}
-x_{0} \\
-x_{1} \\
-x_2   \\
-x_3
-\end{bmatrix}
+h_\theta(x)=g(\theta_0x_0+\theta_1x_1+\cdots+\theta_nx_n),\qquad g(z)=\frac{1}{1+e^{-z}} .
 $$
 
-And the corresponding weights of the neuron are denoted by $\theta$:
+The parameters are called *weights*, and $\theta_0$, which belongs to the constant input, is the *bias*. In this context $g$ is the *activation function*.
+
+The names come from biology. A nerve cell collects signals through its dendrites, and if the total is strong enough it sends a pulse down its axon to other cells. That is as far as the likeness goes for our purposes. What the network does is defined completely by the formulas.
+
+Let the inputs be 0 or 1. The unit with the weights $-30,20,20$ computes
+
+| $x_1$ | $x_2$ | $z=-30+20x_1+20x_2$ | $g(z)$ |
+| --: | --: | --: | --: |
+| 0 | 0 | $-30$ | $0.0000$ |
+| 0 | 1 | $-10$ | $0.0000$ |
+| 1 | 0 | $-10$ | $0.0000$ |
+| 1 | 1 | $10$ | $1.0000$ |
+
+This is the logical AND. The large weights only make the answers sharp. The weights $-10,20,20$ give OR, and $10,-20,-20$ give "neither of the two", also called NOR.
+
+![Outputs of three single units over the plane, each with one straight boundary](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/08_one_neuron.svg)
+
+Each unit draws one straight line and is close to 1 on one side of it and close to 0 on the other.
+
+## What one unit cannot do
+
+Now ask for a unit that says 1 when the two inputs are *equal*. This function is called XNOR, and its opposite is the exclusive or, XOR. The points $(0,0)$ and $(1,1)$ should give 1, and $(0,1)$ and $(1,0)$ should give 0.
+
+No weights will do it. Suppose there were some, with the score $z=\theta_0+\theta_1x_1+\theta_2x_2$. The two points that should give 1 require
 
 $$
-\theta  = \begin{bmatrix}
-\theta_{0} \\
-\theta_{1} \\
-\theta_2   \\
-\theta_3
-\end{bmatrix}
+\theta_0\geq0,\qquad\theta_0+\theta_1+\theta_2\geq0,
 $$
 
-In this representation, $x_0$ is the bias unit that helps in shifting the activation function, and $\theta$ represents the weights of the model.
-
-### Layers in a Neural Network
-
-- **Input Layer:** The initial layer that receives input data.
-- **Hidden Layers:** Intermediate layers where data transformations occur. The activations within these layers are not directly observable.
-- **Output Layer:** Produces the final output based on the computations performed by the network.
-
-The connectivity pattern in a neural network typically involves each neuron in one layer being connected to all neurons in the subsequent layer.
-
-![Hidden Layer Representation](https://user-images.githubusercontent.com/37275728/201517995-ff2af22c-ea22-4be9-9bfc-b7e6c771d69c.png)
-
-### Activation and Output Computation
-
-The activation $a^{(2)}_i$ of the $i^{th}$ neuron in the 2nd layer is calculated as a function $g$ (such as the sigmoid function) of a weighted sum of inputs:
+and the other two require
 
 $$
-a^{(2)}_1 = g(\Theta^{(1)}_{10}x_0+\Theta^{(1)}_{11}x_1+\Theta^{(1)}_{12}x_2+\Theta^{(1)}_{13}x_3)
+\theta_0+\theta_2<0,\qquad\theta_0+\theta_1<0 .
+$$
+
+Add the first pair: $2\theta_0+\theta_1+\theta_2\geq0$. Add the second pair: $2\theta_0+\theta_1+\theta_2<0$. Both cannot be true. In the picture, no straight line has the two diagonal corners on one side and the other two on the other side.
+
+## Two layers
+
+But "equal" means "both or neither", and each half of that is a job for one unit. So let one unit compute AND, a second one compute NOR, and a third one take the OR of their answers.
+
+![The network for XNOR with its nine weights](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/08_xnor_network.svg)
+
+The first column is the *input layer*, the last one the *output layer*, and what lies between is a *hidden layer*. Hidden means only that the training data do not tell what its values should be.
+
+| $x_1$ | $x_2$ | AND | NOR | output |
+| --: | --: | --: | --: | --: |
+| 0 | 0 | $0.000000$ | $0.999955$ | $0.999955$ |
+| 0 | 1 | $0.000045$ | $0.000045$ | $0.000045$ |
+| 1 | 0 | $0.000045$ | $0.000045$ | $0.000045$ |
+| 1 | 1 | $0.999955$ | $0.000000$ | $0.999955$ |
+
+Follow the first row. Both inputs are 0, so the hidden scores are the biases, $-30$ and $10$. The hidden values are $g(-30)\approx10^{-13}$ and $g(10)=0.999955$. The output unit sees the score $-10+20\cdot0+20\cdot0.999955=9.9991$ and returns $0.999955$.
+
+How did a line become possible? The output unit does not look at $x_1$ and $x_2$. It looks at the two hidden values, and in that plane the points lie differently.
+
+![The four points in the input plane, where no line separates them, and in the plane of the hidden values, where one does](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/08_hidden_plane.svg)
+
+The corners $(0,1)$ and $(1,0)$ have landed on the same spot, and one line now cuts it off from the other two. This is the central idea. The hidden layer moves the data to a place where the last layer, an ordinary logistic regression, can finish the job.
+
+## Notation for any network
+
+Number the layers $1,\ldots,L$, starting with the input. Layer $l$ has $s_l$ units, not counting the constant 1. Write $a_i^{(l)}$ for the value, or *activation*, of unit $i$ in layer $l$. The weights from layer $l$ to layer $l+1$ form a matrix $\Theta^{(l)}$, and its entry $\Theta^{(l)}_{ij}$ belongs to the connection *to* unit $i$ *from* unit $j$. The order may seem backwards, but it makes the matrix product come out right.
+
+For three inputs and three hidden units this means
+
+$$
+a_1^{(2)}=g\bigl(\Theta^{(1)}_{10}x_0+\Theta^{(1)}_{11}x_1+\Theta^{(1)}_{12}x_2+\Theta^{(1)}_{13}x_3\bigr),
 $$
 
 $$
-a^{(2)}_2 = g(\Theta^{(1)}_{20}x_0+\Theta^{(1)}_{21}x_1+\Theta^{(1)}_{22}x_2+\Theta^{(1)}_{23}x_3)
+a_2^{(2)}=g\bigl(\Theta^{(1)}_{20}x_0+\Theta^{(1)}_{21}x_1+\Theta^{(1)}_{22}x_2+\Theta^{(1)}_{23}x_3\bigr),
 $$
 
-$$
-a^{(2)}_3 = g(\Theta^{(1)}_{30}x_0+\Theta^{(1)}_{31}x_1+\Theta^{(1)}_{32}x_2+\Theta^{(1)}_{33}x_3)
-$$
+and so on. Each unit has its own row of weights. The whole layer is therefore one product of a matrix and a vector. Set $a^{(1)}=x$ and repeat for $l=1,\ldots,L-1$:
 
-The hypothesis function $h_{\Theta}(x)$ for a neural network is the output of the network, which in turn is the activation of the output layer's neurons:
+1. Put the constant $a_0^{(l)}=1$ in front of $a^{(l)}$.
+2. Compute the scores $z^{(l+1)}=\Theta^{(l)}a^{(l)}$.
+3. Compute the activations $a^{(l+1)}=g(z^{(l+1)})$, entry by entry.
 
-$$
-h_{\Theta}(x) = g(\Theta^{(2)}_{10}a^{(2)}_0+\Theta^{(2)}_{11}a^{(2)}_1+\Theta^{(2)}_{12}a^{(2)}_2+\Theta^{(2)}_{13}a^{(2)}_3)
-$$
+The last activation is the answer, $h_\Theta(x)=a^{(L)}$. This is *forward propagation*. For the XNOR network the matrices are
 
-## Model Representation in Neural Networks II
-
-Neural networks process large amounts of data, necessitating efficient computation methods. Vectorization is a key technique used to achieve this efficiency. It allows for the simultaneous computation of multiple operations, significantly speeding up the training and inference processes in neural networks.
-
-### Defining Vectorized Terms
-
-To illustrate vectorization, consider the computation of the activation for neurons in a layer. The activation of the $i^{th}$ neuron in layer 2, $a^{(2)}_i$, is based on a linear combination of inputs followed by a nonlinear activation function $g$ (e.g., sigmoid function). This can be represented as:
-
-$$z^{(2)}_i = \Theta^{(1)}_{i0}x_0+\Theta^{(1)}_{i1}x_1+\Theta^{(1)}_{i2}x_2+\Theta^{(1)}_{i3}x_3$$
-
-Hence, the activation $a^{(2)}_i$ is given by:
-
-$$a^{(2)}_i = g(z^{(2)}_i)$$
-
-### Vector Representation
-
-Inputs and activations can be represented as vectors:
-
-$$
-x = \begin{bmatrix}
-x_{0} \\
-x_{1} \\
-x_2   \\
-x_3
-\end{bmatrix}
-$$
-
-$$
-z^{(2)} = \begin{bmatrix}
-z^{(2)}_1 \\
-z^{(2)}_2 \\
-z^{(2)}_3
-\end{bmatrix}
-$$
-
-- **$z^{(2)}$:** Vector representing the linear combinations for each neuron in layer 2.
-- **$a^{(2)}$:** Vector representing the activations for each neuron in layer 2, calculated by applying $g()$ to each element of $z^{(2)}$.
-- **Hidden Layers:** Middle layers in the network, which transform the inputs in a non-linear way.
-- **Forward Propagation:** The process where input values are fed forward through the network, from input to output layer, producing the final result.
-
-### Architectural Flexibility
-
-Neural network architectures can vary in complexity:
-
-- **Variation in Node Count:** The number of neurons in each layer can be adjusted based on the complexity of the task.
-- **Number of Layers:** Additional layers can be added to create deeper networks, which are capable of learning more complex patterns.
-
-![Multi-Layer Neural Network](https://user-images.githubusercontent.com/37275728/201517998-e5f9f245-a6f1-4aed-8a58-fcb0178f38c4.png)
-
-In the above example, layer 2 has three hidden units, and layer 3 has two hidden units. By adjusting the number of layers and nodes, neural networks can model complex nonlinear hypotheses, enabling them to tackle a wide range of problems from simple linear classification to complex tasks in computer vision and natural language processing.
-
-## Neural Networks for Logical Functions: AND and XNOR
-
-### The AND Function
-
-The AND function is a fundamental logical operation that outputs true only if both inputs are true. In neural networks, this can be modeled using a single neuron with appropriate weights and a bias.
-
-![AND Function Graphical Representation](https://user-images.githubusercontent.com/37275728/201518002-72b41fb7-ca3f-4612-aa65-c34f58138737.png)
-
-Let's define the bias unit as $x_0 = 1$. We can represent the weights for the AND function in the vector $\Theta^{(1)}_1$:
-
-$$
-\Theta^{(1)}_1 = \begin{bmatrix}
--30 \\
-20  \\
-20
-\end{bmatrix}
-$$
-
-The hypothesis for the AND function, using a sigmoid activation function $g$, is then:
-
-$$
-h_{\Theta}(x) = g(-30 \cdot 1 + 20 \cdot x_1 + 20 \cdot x_2)
-$$
-
-The sigmoid function $g(z)$ maps any real number to the $(0, 1)$ interval, effectively acting as an activation function for the neuron.
-
-![Sigmoid Function Graph](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/sigmoid.png)
-
-The following single-unit AND model is trained by online gradient descent on one half of squared prediction error. That objective explains the extra sigmoid derivative in its update. Bernoulli cross-entropy would instead have logit derivative equal to prediction minus target.
-
-```python
-import numpy as np
-
-# Sigmoid function
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-# Sigmoid derivative function
-def sigmoid_derivative(z):
-    return sigmoid(z) * (1 - sigmoid(z))
-
-# Initialize weights and bias
-np.random.seed(0)  # Seed for reproducibility
-weights = np.random.randn(2)
-bias = np.random.randn()
-
-# Training data for AND gate
-inputs = np.array([
-    [0, 0],
-    [0, 1],
-    [1, 0],
-    [1, 1]
-])
-targets = np.array([0, 0, 0, 1])  # Expected outputs for AND gate
-
-# Hyperparameters
-learning_rate = 0.1
-epochs = 10000
-
-# Training the neural network
-for epoch in range(epochs):
-    for x, y in zip(inputs, targets):
-        # Forward pass
-        z = np.dot(weights, x) + bias
-        prediction = sigmoid(z)
-
-        # Compute the error
-        error = prediction - y
-
-        # Backward pass (gradient descent)
-        weights -= learning_rate * error * sigmoid_derivative(z) * x
-        bias -= learning_rate * error * sigmoid_derivative(z)
-
-# Function to compute the output of the AND gate neural network
-def and_gate(x1, x2):
-    x = np.array([x1, x2])
-    z = np.dot(weights, x) + bias
-    return sigmoid(z)
-
-# Test the AND gate with all possible inputs
-print("AND Gate Neural Network with Sigmoid Activation Function and Training")
-print("Inputs    Output")
-for x in inputs:
-    output = and_gate(x[0], x[1])
-    print(f"{x} -> {output:.4f} -> {round(output)}")
-
-# Print final weights and bias
-print("\nFinal weights:", weights)
-print("Final bias:", bias)
+```math
+\Theta^{(1)}=\begin{bmatrix}-30&20&20\\10&-20&-20\end{bmatrix},\qquad
+\Theta^{(2)}=\begin{bmatrix}-10&20&20\end{bmatrix}.
 ```
 
-- The implementation of an AND gate using a neural network with the sigmoid activation function involves several key steps, including defining the sigmoid function, initializing weights and bias, and training the model using gradient descent.
-- The sigmoid function is used as the activation function in the neural network, and it is defined as $\sigma(z) = \frac{1}{1 + e^{-z}}$. This function outputs values between $0$ and $1$, making it suitable for binary classification tasks like the AND gate.
-- The weights and bias are initially set to random values to start the training process. These values are crucial as they determine the output of the neuron based on the input features.
-- The training data for the AND gate consists of all possible combinations of inputs ($00$, $01$, $10$, $11$) and their corresponding target outputs ($0$, $0$, $0$, $1$). This data is used to train the neural network.
-- Hyperparameters such as the learning rate and the number of epochs are set to control the training process. The learning rate determines the step size for weight updates, while the number of epochs defines how many times the training loop will run.
-- During the training loop, the model iterates over each input-target pair for a specified number of epochs. For each pair, the weighted sum (`z`) is computed, and the sigmoid function is applied to obtain the prediction.
-- The error is calculated as the difference between the prediction and the target. This error is used to update the weights and bias using gradient descent. Specifically, the weights are adjusted by subtracting the product of the learning rate, the error, the derivative of the sigmoid function, and the input features. The bias is updated similarly.
-- After training, the model's parameters (weights and bias) are optimized to correctly classify the AND gate inputs. A function is defined to compute the output of the neural network based on the trained weights and bias.
-- The model is then tested with all possible input combinations for the AND gate ($00$, $01$, $10$, $11$). The output is printed for each input combination, showing both the raw sigmoid output and the rounded output to simulate the binary nature of the AND gate.
-- The final weights and bias are printed to show the learned parameters of the model.
-
-Running the seeded AND code gives the following output, with its probabilities rounded to four decimal places:
-
-```
-AND Gate Neural Network with Sigmoid Activation Function and Training
-Inputs    Output
-[0 0] -> 0.0002 -> 0
-[0 1] -> 0.0555 -> 0
-[1 0] -> 0.0555 -> 0
-[1 1] -> 0.9340 -> 1
-
-Final weights: [5.48338856 5.48302522]
-Final bias: -8.316815762379743
-```
-
-### XNOR Requires a Nonlinear Hidden Representation
-
-XNOR has target one at $(0,0)$ and $(1,1)$ and zero at $(0,1)$ and $(1,0)$. A single sigmoid followed by a threshold gives a linear boundary, so it cannot represent this arrangement.
-
-To prove that limitation, suppose its score is $b+w_1x_1+w_2x_2$. The positive points require $b\geq0$ and $b+w_1+w_2\geq0$. The negative points require $b+w_1<0$ and $b+w_2<0$. Adding the negative inequalities gives $2b+w_1+w_2<0$, while adding the positive inequalities gives the same expression at least zero. No coefficients satisfy both.
-
-![XNOR Function Graphical Representation](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/xnor.png)
-
-Use two hidden sigmoid units instead:
-
-$$
-a_{\mathrm{OR}}=\sigma(20x_1+20x_2-10),\qquad
-a_{\mathrm{AND}}=\sigma(20x_1+20x_2-30).
-$$
-
-Their activations approximately represent OR and AND. The XOR output is $\sigma(20a_{\mathrm{OR}}-40a_{\mathrm{AND}}-10)$, and XNOR is its complement. At a mixed input, OR is almost one and AND almost zero, so XOR's logit is almost ten. At $(1,1)$ both hidden units are near one, giving an XOR logit near minus thirty.
+Because of the constant, $\Theta^{(l)}$ has $s_{l+1}$ rows and $s_l+1$ columns. That is a good first check when a program complains about shapes. It also counts the weights: $2\cdot3+1\cdot3=9$ here.
 
 ```python
 import numpy as np
 from scipy.special import expit
+
+
+def layer(a, Theta):
+    """Put a 1 in front of every row of a, multiply by the weights, apply the sigmoid."""
+    a = np.column_stack([np.ones(len(a)), a])
+    return expit(a @ Theta.T)
+
+
 X = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
-W1 = np.array([[20.0, 20.0], [20.0, 20.0]])
-b1 = np.array([-10.0, -30.0])
-hidden = expit(X @ W1 + b1)
-xor_probability = expit(hidden @ np.array([20.0, -40.0]) - 10.0)
-xnor_probability = 1.0 - xor_probability
-and_probability = hidden[:, 1]
-np.testing.assert_array_equal(xor_probability >= 0.5, [0, 1, 1, 0])
-np.testing.assert_array_equal(xnor_probability >= 0.5, [1, 0, 0, 1])
-np.testing.assert_array_equal(and_probability >= 0.5, [0, 0, 0, 1])
-assert hidden.shape == (4, 2)
-print('hidden activations:\n', np.round(hidden, 6))
-print('XOR:', np.round(xor_probability, 6))
-print('XNOR:', np.round(xnor_probability, 6))
+Theta1 = np.array(
+    [
+        [-30.0, 20.0, 20.0],  # unit 1: x1 AND x2
+        [10.0, -20.0, -20.0],
+    ]
+)  # unit 2: neither x1 nor x2
+Theta2 = np.array([[-10.0, 20.0, 20.0]])  # output: unit 1 OR unit 2
+
+hidden = layer(X, Theta1)
+h = layer(hidden, Theta2)[:, 0]
+
+print("x1 x2 |    AND      NOR   |   h(x)")
+for x, a, out in zip(X, hidden, h):
+    print(f" {x[0]:.0f}  {x[1]:.0f} | {a[0]:.6f} {a[1]:.6f} | {out:.6f}")
+np.testing.assert_array_equal(h > 0.5, X[:, 0] == X[:, 1])
+
+# Swapping the hidden units, together with their output weights, changes nothing.
+swapped = layer(layer(X, Theta1[::-1]), Theta2[:, [0, 2, 1]])[:, 0]
+np.testing.assert_allclose(swapped, h)
+
+# Without the sigmoid in the middle, two layers are only one straight-line score.
+score = np.column_stack([np.ones(4), X @ Theta1[:, 1:].T + Theta1[:, 0]]) @ Theta2[0]
+np.testing.assert_allclose(score[0] + score[3], score[1] + score[2])
 ```
 
-All four rows are asserted against the truth tables. Rounded XNOR outputs are approximately $0.999955,0.000046,0.000046,1.000000$. Finite sigmoid outputs lie strictly between zero and one; the last displayed value is rounded. These are constructed coefficients demonstrating representational capacity, not coefficients claimed to have been learned by a one-unit model.
+The code handles all four examples at once. They are the *rows* of `X`, so the product is written the other way round, `a @ Theta.T`. Most libraries go one step further and store the biases separately from the other weights: scikit-learn and PyTorch keep a matrix without the constant column and a vector of biases. The numbers are the same.
 
-The hidden layer has transformed the inputs so that a linear combination of its activations can separate the desired classes. A network can learn such features through its objective, but training is an additional optimization problem. A successful hand construction does not establish that every initialization will learn the same features.
+## Why the sigmoid in the middle is needed
 
-## Keep Matrix Orientation and Parameter Counts Explicit
-
-For a batch X of shape $(m,n)$ and a hidden layer with h units, use a weight matrix W of shape $(n,h)$ and bias vector b of shape $(h,)$. Then $Z=XW+b$ and $A=g(Z)$ both have shape $(m,h)$. NumPy broadcasts b across rows, adding the same learned unit biases to each example.
-
-The course's column-vector convention instead writes a matrix $\Theta$ of shape $(h,n+1)$, with biases in its first column. The two conventions agree when $\Theta=[b\mid W^\top]$. Mixing their orientations can produce incorrect matrix products even when each individual formula looks familiar.
-
-A two-input, two-hidden-unit, one-output network has $(2\cdot2+2)+(2\cdot1+1)=9$ parameters. The two-input, three-hidden-unit network in the learning example has 13. Counting biases separately helps check packing, unpacking, and gradient shapes.
-
-## Nonlinear Activations Supply the Additional Capacity
-
-Two linear layers compose to another linear layer:
+What if the hidden units just passed on their scores? Then the output score would be
 
 $$
-(XW_1+b_1)W_2+b_2=X(W_1W_2)+(b_1W_2+b_2).
+\Theta^{(2)}_{10}+\sum_i\Theta^{(2)}_{1i}\sum_j\Theta^{(1)}_{ij}x_j,
 $$
 
-Adding linear layers alone therefore cannot solve the XNOR separation problem. A nonlinear activation changes the represented function class. Saturating sigmoid units can implement nearly Boolean features, while ReLU units represent piecewise-linear transformations.
+which is again a constant plus a weighted sum of $x_1$ and $x_2$. A stack of linear layers, however tall, is one linear layer, and XNOR is out of reach. The last lines of the script confirm it. It is the bend in the activation function that makes depth worthwhile.
 
-Output activation also follows the target. A sigmoid models one binary probability. Several independent sigmoids can model multiple simultaneous labels without forcing their probabilities to sum to one. Softmax models mutually exclusive alternatives, with $p_k=e^{z_k}/\sum_j e^{z_j}$. Numerically, subtracting the maximum logit before exponentiation preserves those probabilities and prevents overflow.
+The sigmoid is not the only choice. The hyperbolic tangent has the same shape between $-1$ and $1$. Most networks today use $\max(0,z)$ in their hidden layers, the *rectified linear unit* or ReLU. It is cheap, and its slope does not fade for large scores, which makes training easier.
 
-For example, logits $(1,2,3)$ give probabilities approximately $(0.090031,0.244728,0.665241)$. Three independent sigmoids on the same logits give a different set of numbers whose sum exceeds one. The two output constructions correspond to different probability models and losses.
+## Reading digits
 
-## Architecture Encodes How Parameters Are Shared
-
-A 50-by-50 RGB image has 7,500 input values. A fully connected layer of 100 units contains $7{,}500(100)+100=750{,}100$ parameters. A convolution with sixteen 3-by-3 filters over three input channels has $3(3)(3)(16)+16=448$ learned parameters, reused at multiple spatial positions. These layers produce different representations; the counts illustrate parameter sharing rather than an accuracy comparison.
-
-The biological diagrams motivate terminology, but the implemented model is defined by its operations, parameter shapes, and objective. Evaluating those explicit choices is more informative than attributing a network's behavior to a general resemblance to a brain.
-
-## Hidden-Unit Order Does Not Identify a Unique Representation
-
-The two hidden units in the logical example can be swapped if the output weights are swapped with them. Let P be a permutation matrix. Replacing $W_1$ by $W_1P$, the hidden bias row by $b_1P$, and the output vector by $P^\top w_2$ gives hidden activations $AP$. Since $PP^\top=I$,
+Now back to the handwriting. [Exercise 3](https://github.com/djeada/Stanford-Machine-Learning/tree/main/src/exercise_3) of the course contains 5000 images of digits and a network with 400 inputs, 25 hidden units and 10 output units, one for each digit. The weights are supplied, 10 285 of them:
 
 $$
-(AP)(P^\top w_2)=Aw_2.
+25\cdot401+10\cdot26=10\ 025+260 .
 $$
 
-The complete output is unchanged. Using the parameters and input rows from the earlier truth-table example verifies this directly:
+![Two digit images, the values of the 25 hidden units, and the ten outputs](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/08_digits.svg)
 
-```python
-import numpy as np
-from scipy.special import expit
+The first image is a 5. Its output unit says $0.908$, while the unit for 3 says $0.303$, and one can see why. The second image is a 1, leaning far to the left. No output is above $0.18$. The largest belongs to 8, so the network answers 8, and it is wrong. But the low value is a warning that a careful program could use to ask a human.
 
-P = np.array([[0., 1.], [1., 0.]])
-output_weights = np.array([20., -40.])
-reordered_hidden = expit(X @ (W1 @ P) + b1 @ P)
-reordered_output = expit(reordered_hidden @ (P.T @ output_weights) - 10.)
-np.testing.assert_allclose(reordered_output, xor_probability, atol=1e-12)
-```
+The network reads $97.5$ percent of the 5000 images correctly. These are the images it was trained on, so that number says little about new handwriting. In the next note we train a network ourselves and keep some images aside.
 
-The first hidden coordinate has no intrinsic claim to be the OR feature. A different learned ordering can represent the same function, so comparing individual weight entries from two fits can falsely suggest disagreement. Compare predictions or account for the permitted transformation before interpreting parameter differences.
+The middle column shows the 25 hidden values. Nobody decided what they should mean. Sometimes a hidden unit turns out to respond to a stroke or a loop. Often it does not, and there is no guarantee that it should.
 
-The four logical inputs constrain the function on those four points. They do not establish its behavior on fractional inputs between them, and a large constructed sigmoid value is not an empirical calibration measurement. For images, generalization similarly depends on which variations are represented by training and evaluation inputs.
+## Several outputs
 
-This separation between representational capacity, parameter identification, optimization, and predictive evaluation keeps the example precise. The truth-table assertions establish the computed logical decisions. The gradient checks establish the derivative calculation. A broader prediction claim requires observations from the intended input population.
+With one output unit the network answers a yes-or-no question. With $K$ classes it has $K$ output units, and the target for class $k$ is the vector with 1 at position $k$ and 0 elsewhere, for example $(0,0,1,0)$ for the third of four classes. The prediction is the class with the largest output.
+
+The outputs of the course's network are $K$ separate sigmoids. That suits questions which can have several true answers at once, such as "is there a dog, is there a car". Their sum is not 1. For the image of the 5 it is $1.23$. When exactly one class is right, it is more common today to combine the scores with the *softmax* function,
+
+$$
+p_k=\frac{e^{z_k}}{\sum_{j=1}^Ke^{z_j}} .
+$$
+
+The scores $1,2,3$ become $0.090,0.245,0.665$, which add up to 1. Three sigmoids would give $0.731,0.881,0.953$. If the scores are large, subtract the largest one first. The result does not change, and nothing overflows.
+
+## How large should a network be?
+
+More units and more layers allow more complicated functions. A single hidden layer with enough sigmoids can approximate any continuous function on a bounded region as closely as desired. This theorem does not say how many units are enough, whether training will find the weights, or how the network behaves for inputs unlike those it was trained on.
+
+Connecting everything to everything is also wasteful for images. A colour image of 50 by 50 pixels, connected to 100 hidden units, needs $7500\cdot100+100=750\ 100$ weights, and what the network learns about the top left corner is of no use in the bottom right. A *convolutional* layer slides the same small patch of weights across the image. With 16 patches of 3 by 3 pixels and 3 colours it has $16\cdot(27+1)=448$ weights. The two layers do not compute the same thing, but the second one has the structure of images built in.
+
+And for many tables with a few dozen meaningful columns, a network has no advantage over logistic regression or decision trees that would pay for the extra effort. Try the simple model first, and you will know what the network has to beat.
+
+## Questions
+
+**1.** The weights of the AND unit need not be so large. What does a unit with $\theta=(-8.3,5.5,5.5)$ return for the four inputs? Is it still an AND?
+
+<details>
+<summary>Answer</summary>
+
+The scores are $-8.3,-2.8,-2.8,2.7$, and the outputs are $0.0002,0.057,0.057,0.937$. With the threshold $0.5$ it is an AND. The boundary $x_1+x_2=8.3/5.5=1.51$ is practically the same as before, only the transition is softer. Trained units tend to look like this, because the last bit of sharpness gains almost nothing.
+
+</details>
+
+**2.** Swap the two hidden units of the XNOR network. Which weights must be moved, and what happens to the output? What does this mean for comparing two trained networks with 25 hidden units?
+
+<details>
+<summary>Answer</summary>
+
+Exchange the rows of $\Theta^{(1)}$ and the last two entries of $\Theta^{(2)}$. The output is the same for every input. With 25 hidden units there are $25!\approx1.6\cdot10^{25}$ such orderings, all computing the same function. So "the first hidden unit" has no meaning of its own, and two networks can agree on every image while their weights look entirely different. Compare predictions, not weights.
+
+</details>
+
+**3.** A network has 3 inputs, two hidden layers with 5 units each, and 4 outputs. What are the shapes of the weight matrices, and how many weights are there?
+
+<details>
+<summary>Answer</summary>
+
+$\Theta^{(1)}$ is $5\times4$, $\Theta^{(2)}$ is $5\times6$ and $\Theta^{(3)}$ is $4\times6$. Together they have $20+30+24=74$ weights.
+
+</details>
+
+**4.** Write XOR as a two-layer network. The simplest way changes only $\Theta^{(2)}$.
+
+<details>
+<summary>Answer</summary>
+
+XOR is the opposite of XNOR, and $1-g(z)=g(-z)$. So change the sign of the output weights to $10,-20,-20$, which is a NOR: neither both nor neither. Another way is to use OR and AND in the hidden layer and $-10,20,-40$ for the output, which says "at least one, but not both".
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+The outline follows the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford and Coursera. The digits are a subset of the MNIST collection, distributed with the course exercises. The approximation theorem is due to G. Cybenko, "Approximation by superpositions of a sigmoidal function", *Mathematics of Control, Signals and Systems* 2, 303-314, 1989.
