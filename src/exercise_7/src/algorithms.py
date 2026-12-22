@@ -1,168 +1,148 @@
-""""
-The goal of this module is to implement all algorithms and numerical
-methods needed to solve the Task 7 from the coding homeworks in the
-Machine Learning course on coursera.com.
-"""
-from typing import Optional, Tuple
+"""K-means clustering and principal component analysis for exercise 7."""
 
 import numpy as np
 from PIL import Image
 
 
-class KMeansRegression:
-    """
-    The K-Means Regression algorithm.
+class KMeans:
+    """K-means with ``k`` clusters.
 
-    :param k: The number of clusters.
+    ``centroids_history`` holds the centroids at the start and after every step,
+    ``distortion_history`` the mean squared distance of the points to the nearest of them.
     """
 
-    def __init__(self, k: int) -> None:
+    def __init__(self, k: int):
         self.k = k
         self.centroids_history = []
+        self.distortion_history = []
+
+    @property
+    def centroids(self) -> np.ndarray:
+        return self.centroids_history[-1]
+
+    @property
+    def distortion(self) -> float:
+        return self.distortion_history[-1]
 
     def fit(
         self,
         x: np.ndarray,
-        max_iterations: int = 10,
-        initial_centroids: Optional[np.ndarray] = None,
+        max_iterations: int = 100,
+        initial_centroids: np.ndarray | None = None,
+        rng: np.random.Generator | None = None,
     ) -> None:
-        """
-        Fits the model to the data.
+        """Alternate between the two steps until nothing changes any more.
 
-        :param x: The data points.
-        :param max_iterations: The maximum number of iterations.
-        :param initial_centroids: The initial centroids.
+        Without ``initial_centroids`` the start is ``k`` different points of ``x``,
+        drawn with ``rng``.
         """
-        if initial_centroids is not None:
-            centroids = initial_centroids
-        else:
-            centroids = self._initialize_centroids(x)
-
+        if initial_centroids is None:
+            initial_centroids = self._initialize_centroids(
+                x, rng or np.random.default_rng()
+            )
+        centroids = np.array(initial_centroids, dtype=float)
+        nearest, distances2 = self._assign(x, centroids)
         self.centroids_history = [centroids]
+        self.distortion_history = [distances2.mean()]
         for _ in range(max_iterations):
-            idx = self._find_closest_centroids(x, centroids)
-            centroids = self._compute_centroids(x, idx)
+            centroids = self._compute_centroids(x, nearest, centroids)
+            previous = nearest
+            nearest, distances2 = self._assign(x, centroids)
             self.centroids_history.append(centroids)
+            self.distortion_history.append(distances2.mean())
+            if np.array_equal(nearest, previous):
+                break
+
+    def fit_best_of(
+        self, x: np.ndarray, starts: int, rng: np.random.Generator
+    ) -> np.ndarray:
+        """Fit from several random starts and keep the run with the smallest distortion.
+
+        Returns the final distortions of all runs.
+        """
+        distortions, best = [], None
+        for _ in range(starts):
+            self.fit(x, rng=rng)
+            distortions.append(self.distortion)
+            if best is None or self.distortion < best[1][-1]:
+                best = self.centroids_history, self.distortion_history
+        self.centroids_history, self.distortion_history = best
+        return np.array(distortions)
+
+    def assign(self, x: np.ndarray) -> np.ndarray:
+        """The index of the nearest centroid, counted from 0, for every row of ``x``."""
+        return self._assign(np.atleast_2d(x), self.centroids)[0]
 
     def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Accepts an array of data points and returns an array of cluster centroids
-        for each data point.
+        """The nearest centroid itself for every row of ``x``."""
+        return self.centroids[self.assign(x)]
 
-        :param x: The data points.
-        :return: The cluster centroids.
-        """
-        x = np.atleast_2d(x)
-        return self.centroids_history[-1][
-            self._find_closest_centroids(x, self.centroids_history[-1])
-        ]
-
-    def _initialize_centroids(self, x: np.ndarray) -> np.ndarray:
-        """
-        Initializes the centroids.
-
-        :param x: The data points.
-        :return: The centroids.
-        """
-        return x[np.random.choice(x.shape[0], self.k, replace=False)]
-
-    def _find_closest_centroids(
-        self, x: np.ndarray, centroids: np.ndarray
+    def _initialize_centroids(
+        self, x: np.ndarray, rng: np.random.Generator
     ) -> np.ndarray:
-        """
-        Finds the closest centroid for each data point.
+        # The rows of an image repeat, and two equal centroids would leave one without points.
+        chosen = []
+        for i in rng.permutation(len(x)):
+            if not any(np.array_equal(x[i], c) for c in chosen):
+                chosen.append(x[i])
+            if len(chosen) == self.k:
+                return np.array(chosen)
+        raise ValueError(f"x has fewer than {self.k} different rows")
 
-        :param x: The data points.
-        :param centroids: The centroids.
-        :return: The cluster index of each data point.
-        """
-        return np.argmin(np.linalg.norm(x[:, np.newaxis] - centroids, axis=2), axis=1)
+    @staticmethod
+    def _assign(x: np.ndarray, centroids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Index of the nearest centroid, and the squared distance to it."""
+        distances2 = np.sum((x[:, np.newaxis] - centroids) ** 2, axis=2)
+        nearest = distances2.argmin(axis=1)
+        return nearest, distances2[np.arange(len(x)), nearest]
 
-    def _compute_centroids(self, x: np.ndarray, idx: np.ndarray) -> np.ndarray:
-        """
-        Computes the centroids.
-
-        :param x: The data points.
-        :param idx: The cluster index of each data point.
-        :return: The centroids.
-        """
-        return np.array(
-            [x[idx == centroid_index].mean(axis=0) for centroid_index in range(self.k)]
-        )
+    @staticmethod
+    def _compute_centroids(
+        x: np.ndarray, nearest: np.ndarray, previous: np.ndarray
+    ) -> np.ndarray:
+        """Move every centroid to the mean of its points. Without points it stays put."""
+        centroids = previous.copy()
+        for j in np.unique(nearest):
+            centroids[j] = x[nearest == j].mean(axis=0)
+        return centroids
 
 
-class PcaRegression:
+class Pca:
+    """Principal component analysis that keeps ``k`` directions.
+
+    ``u`` holds all directions as columns, the most important first, and
+    ``variances`` the variance of the data along each of them.
     """
-    The PCA Regression algorithm.
 
-    :param k: The number of eigenvectors.
-    """
-
-    def __init__(self, k: int) -> None:
+    def __init__(self, k: int):
         self.k = k
+        self.mean = None
         self.u = None
-        self.z = None
+        self.variances = None
 
     def fit(self, x: np.ndarray) -> None:
-        """
-        Fits the model to the data.
+        self.mean = x.mean(axis=0)
+        centered = x - self.mean
+        sigma = centered.T @ centered / len(x)
+        self.u, self.variances, _ = np.linalg.svd(sigma)
 
-        :param x: The data points.
-        """
-        sigma = (1 / x.shape[0]) * x.T @ x
-        self.u, _, _ = np.linalg.svd(sigma)
-        u_reduce = self.u[:, : self.k]
-        self.z = x @ u_reduce
+    def project(self, x: np.ndarray) -> np.ndarray:
+        """The k coordinates z along the first k directions."""
+        return (np.atleast_2d(x) - self.mean) @ self.u[:, : self.k]
 
-    def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Accepts an array of data points and returns an array of cluster centroids
-        for each data point.
+    def recover(self, z: np.ndarray) -> np.ndarray:
+        """The point in the original space that belongs to the coordinates z."""
+        return z @ self.u[:, : self.k].T + self.mean
 
-        :param x: The data points.
-        :return: The cluster centroids.
-        """
-        x = np.atleast_2d(x)
-        u_reduce = self.u[:, : self.k]
-        z = x @ u_reduce
-        return z
-
-    def recover_data(self) -> np.ndarray:
-        """
-        Recovers the original data.
-
-        :return: The original data.
-        """
-        return self.z @ self.u[:, : self.k].T
+    def retained_variance(self) -> np.ndarray:
+        """The share of the variance that the first 1, 2, 3, ... directions keep."""
+        return np.cumsum(self.variances) / self.variances.sum()
 
 
 def reconstruct_image(
-    model: KMeansRegression, x: np.ndarray, original_shape: Tuple[int, int]
-) -> Image:
-    """
-    Reconstructs the image from the compressed representation.
-
-    :param model: The K-Means Regression model.
-    :param x: The compressed representation.
-    :param original_shape: The original shape of the image.
-    :return: The reconstructed image.
-    """
-    centorid_history = np.array(model.centroids_history)
-    clustered_points = {
-        tuple(cluster_center): [] for cluster_center in centorid_history[-1]
-    }
-    for point in x:
-        cluster_center = model.predict(point)
-        cluster_center = tuple(cluster_center[0])
-        clustered_points[cluster_center].append(point)
-    centroids = np.array(
-        [
-            np.mean(clustered_points[cluster_center], axis=0)
-            for cluster_center in clustered_points
-        ]
-    )
-    idx = [np.argmin(np.linalg.norm(point - centroids, axis=1)) for point in x]
-    x_reconstructed = np.array(centroids[idx, :] * 255, dtype=np.uint8).reshape(
-        original_shape
-    )
-    return Image.fromarray(x_reconstructed)
+    model: KMeans, x: np.ndarray, original_shape: tuple[int, ...]
+) -> Image.Image:
+    """Replace every pixel (rows of ``x``, values 0 to 1) by its centroid colour."""
+    # Round to the nearest of the 256 levels. A plain conversion would cut off the decimals.
+    levels = np.rint(model.predict(x) * 255).astype(np.uint8)
+    return Image.fromarray(levels.reshape(original_shape))

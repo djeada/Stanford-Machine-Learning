@@ -1,346 +1,193 @@
 # Application Example - Photo OCR
 
-Optical Character Recognition (OCR) enables computers to interpret text within images. This process involves a machine learning pipeline comprising several steps, each focused on a specific aspect of OCR, such as locating text, separating characters, and classifying their images. The pipeline integrates various techniques, including data synthesis, to enhance the accuracy and reliability of character recognition.
+You photograph a street and want to find the picture again later by typing the name of a shop. For this the computer has to read the sign in the photo. Reading a scanned page is an old and largely solved problem. A sign in a photo is harder. It may be anywhere, in any font and color, half in the shadow, between windows and lamp posts.
 
-## Detailed Mathematical and Technical Aspects
+No single method from the previous notes does this. But we can cut the problem into pieces that they can solve: find the text, separate its characters, name each one. Such a chain is called a *pipeline*, and most practical systems that use machine learning are built like this. The course uses photo OCR (*optical character recognition*) to teach three things that apply to all of them: how to search with a classifier, how to manufacture training data, and how to find out which part of the chain deserves your next month of work.
 
-### I. **Machine Learning Pipeline in OCR:**
+## The pipeline
 
-- **Systematic Approach:** A machine learning pipeline is a systematic approach involving sequential steps for solving complex problems. It ensures that each phase of the process contributes to the overall goal of accurate text recognition.
-- **Pipeline Components:** In OCR, this pipeline includes the generation of training datasets, classifier training, and the application of these classifiers to new data.
+Here is a small complete system at work. The photo is artificial, a word drawn on a blotchy background, as are all pictures in this note.
 
-### II. **Training Data and Classifier Development:**
+![A picture of the word ANTIQUE, the map of text windows, the cuts between the letters and the recognized letters](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/18_pipeline.svg)
 
-- **Dataset Creation:** Develop a training dataset comprising positive (text) and negative (non-text) image examples. This dataset forms the foundation for training robust classifiers.
-- **Classifier Training:** Train a classifier using this dataset. The classifier learns to differentiate between text and non-text image patches, forming the basis for accurate text detection.
+Each stage is an ordinary classifier, here a neural network with 60 hidden units, and each answers a simple question about a small patch of the picture. The next figure shows some of the patches they were trained on.
 
-### III. **Sliding Window Technique:**
+![Training patches for the three classifiers: text or not, gap or not, and letters](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/18_patches.svg)
 
-- **Implementation:** Implement a sliding window technique to apply the classifier across different sections of an image. This involves moving a window across the image, classifying each patch as text or non-text.
-- **Efficiency:** This method ensures that all parts of the image are examined systematically, increasing the chances of detecting text accurately.
+## Finding the text with a sliding window
 
-### IV. **Character Recognition:**
+Start with an easier task: find pedestrians. All pedestrians have roughly the same proportions. Collect patches of 82 by 36 pixels, some that show a pedestrian ($y=1$) and some that do not ($y=0$), and train a classifier. Then put a window of this size in the upper left corner of the photo, classify what is in it, move it a few pixels to the right, classify again, and so on through the whole picture. People nearer to the camera are larger. So repeat the search with larger windows, and shrink each patch to 82 by 36 before classifying it.
 
-- **Focus on Characters:** After detecting text regions, the focus shifts to recognizing individual characters within these regions.
-- **Specialized Training Set:** Use a specialized training set of character images, which enhances the classifier’s ability to recognize different characters accurately.
-- **Data Synthesis:** Employ data synthesis, such as introducing distortions to character images, to enhance training data variability. This process makes the model more robust to variations in real-world data.
+The distance between neighboring positions is called the *step* or *stride*. A window of height $h$ and width $w$ with stride $s$ fits into a picture of height $H$ and width $W$
 
-## Problem Description and Pipeline
+$$
+\left(\left\lfloor\frac{H-h}s\right\rfloor+1\right)\left(\left\lfloor\frac{W-w}s\right\rfloor+1\right)
+$$
 
-### Understanding the Photo OCR Problem
+times, where $\lfloor\ \rfloor$ means rounding down. Our pictures have 96 by 240 pixels. With windows of 28 by 28 and stride 4 there are $18\cdot54=972$ positions. With stride 1 there would be $69\cdot213=14697$. For a photo with 12 million pixels and several window sizes the number runs into millions, so the classifier must be fast, and it must be right nearly always. If it raises one false alarm in a thousand patches, a million patches give a thousand false alarms.
 
-- **Challenge:** The primary challenge is teaching computers to interpret text in digital images efficiently and accurately.
-- **Complexity:** This involves dealing with variations in text appearance, such as different fonts, sizes, orientations, and background noise.
+Text differs from pedestrians in one respect. It comes in all lengths, so no single window fits a word. The classifier therefore only says whether a small window contains *some* text. The black and white map above shows its answers. Then come a few simple steps without any learning. Widen each white spot to the left and right, so that spots with small gaps between them merge into one. Draw a box around each connected region, and discard boxes of the wrong shape, for example those that are taller than wide. Our system simply keeps the largest region.
 
-### The Pipeline Structure
+## Cutting between the characters
 
-- **Modular Approach:** Photo OCR involves a sequence of distinct modules, each handling a part of the process. These modules may include machine learning algorithms and data processing steps, each contributing to the overall goal of accurate text recognition.
+Within the box we only need to search in one direction. A window as high as the line slides from left to right, and a second classifier says whether there is a gap between two characters *in its middle*. The green curve in the figure is its answer. We cut at the peaks.
 
-![OCR Pipeline](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/ocr_pipeline.png)
+One could instead look for columns without any ink. That fails as soon as letters touch, as they do in many fonts, or if a shadow falls on the sign.
 
-The following offline example trains a classifier on explicit three-by-three glyphs, finds character spans in a synthetic strip, and predicts the text. It also evaluates an independent recognizer on the bundled handwritten-digit dataset. Every input is defined in code or supplied with scikit-learn.
+The third classifier gets one piece at a time and names the letter. We gave it a 27th class for "nothing there", so that superfluous pieces beside the word do no harm.
+
+## Manufacturing training data
+
+The classifiers above were trained on thousands of letters, and nobody had to collect or label them. A program drew random words in eight fonts, put them on random backgrounds, and changed brightness, contrast and sharpness. Since it knew what it was drawing, the labels came for free. This is *artificial data synthesis*.
+
+The second way is to take real labeled examples and distort them. A slightly shifted or slanted A is still an A. For speech, one can add the noise of a crowd or of a bad telephone line to clean recordings.
+
+The distortions must be of the kind that occurs in reality. We tested this. We took 26 letters in eight fonts, 208 clean pictures, and made copies in two ways. One adds a little random noise to each pixel. The other shifts the letter, shades the background, and varies contrast and blur.
+
+![Accuracy with two kinds of artificial copies, and words read correctly as stages are replaced by perfect ones](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/18_results.svg)
+
+With pixel noise the share of correctly read letters stays at 58 percent, whether we make one copy of each letter or 64. The network learns nothing from them that it did not know. With realistic distortions it rises from 56 to 83 percent.
+
+Two checks should come first. Make sure with a [learning curve](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/10_applying_machine_learning_advice.md) that the classifier has low bias, or more data will not help. And ask how long it would take to get ten times as much *real* data. If labeling a letter takes 10 seconds, 1000 letters take less than three hours. People often work for weeks on algorithms before they think of this.
+
+When you distort, split first and distort afterwards. If copies of the same original get into both the training and the test set, the test is worthless.
+
+## Which part to improve?
+
+A word is read correctly only if all stages succeed. If detection works in 90 percent of the photos, segmentation in 95 percent of those, and recognition of all letters in 98 percent of those, then
+
+$$
+0.90\cdot0.95\cdot0.98=0.838 .
+$$
+
+The word "those" matters. Each rate has to be measured on what the stage before it delivers. A recognizer tested on neatly cropped letters will do worse on what the segmenter hands it.
+
+Errors within a stage pile up too. If each letter is read correctly with probability $0.98$, independently of the others, a word of ten letters comes out right with probability $0.98^{10}=0.82$.
+
+*Ceiling analysis* finds the stage that costs most. Take a set of test photos and measure the whole system. Then replace the first stage by the truth: mark the text by hand, let the rest run, and measure again. Next, provide the correct cuts as well, and so on. We did this with 300 photos. In the figure, the blue bars belong to a system trained on 2500 words.
+
+| | words right | gain |
+| --- | --: | --: |
+| the system alone | 63% | |
+| with perfect detection | 70% | 7 |
+| with perfect cuts, too | 88% | 18 |
+| with perfect reading, too | 100% | 12 |
+
+Even a perfect text detector would bring only 7 points. Whoever spends months on it cannot gain more. The cuts and the letters are where the errors are.
+
+A ceiling is what a *perfect* stage would bring. It does not say how hard it is to get closer. So we made the experiment, and trained the stages with four times as many artificial words. With only the detector retrained the system reads 65 percent, with only the segmenter 67, and with only the recognizer 74. The segmenter had more room for improvement, but the recognizer improved more easily. With all three retrained the system reaches 85 percent. That is more than the separate gains suggest, since a word is only counted when *every* stage gets it right.
+
+With 300 photos these percentages are uncertain by two or three points. A gain of 2 points could be luck.
+
+## Counting errors
+
+"Words right" is a strict measure, because ANTIOUE counts as much as XXXX. A finer one is the *edit distance*, the smallest number of letters that must be inserted, deleted or replaced to turn one word into the other. Divided by the length of the true word it is the *character error rate*. If GATE is read as GTE, one letter was lost, and the rate is $1/4$. If CAT is read as CUTS, one was replaced and one added, and the rate is $2/3$. In our system the errors add up to 14 percent of the letters before the extra training and 5 percent after.
+
+The detector is judged by its boxes. The usual measure of agreement is the area of the overlap divided by the area covered by the two boxes together, called *intersection over union*. Two squares of side 4, shifted against each other by 2, overlap in an area of 8 and together cover $16+16-8=24$. The value is $1/3$. Often a box counts as correct from $0.5$ on. The same measure removes duplicates. If two boxes with high scores overlap that much, only the better one is kept.
+
+## Try it
+
+The script is a pipeline of two stages for house numbers. It uses real handwritten digits, puts four of them side by side, sometimes touching, and cuts where a column is empty. Then it performs a ceiling analysis.
 
 ```python
 import numpy as np
 from sklearn.datasets import load_digits
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score
 from sklearn.model_selection import train_test_split
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-glyphs = {'I': np.array([[1, 1, 1], [0, 1, 0], [1, 1, 1.0]]), 'L': np.array([[1, 0, 0], [1, 0, 0], [1, 1, 1.0]]), 'T': np.array([[1, 1, 1], [0, 1, 0], [0, 1, 0.0]])}
-rng = np.random.default_rng(0)
-training = []
-labels = []
-for label, glyph in glyphs.items():
-    for _ in range(30):
-        training.append(np.clip(glyph + rng.normal(0, 0.08, glyph.shape), 0, 1).ravel())
-        labels.append(label)
-recognizer = KNeighborsClassifier(n_neighbors=1).fit(training, labels)
-strip = np.concatenate([part for c in 'ILT' for part in [glyphs[c], np.zeros((3, 1))]], axis=1)
-active = (strip > 0.5).any(axis=0)
-edges = np.diff(np.r_[False, active, False].astype(int))
-starts, ends = (np.flatnonzero(edges == 1), np.flatnonzero(edges == -1))
-crops = [strip[:, left:right].ravel() for left, right in zip(starts, ends)]
-recognized = ''.join(recognizer.predict(crops))
-assert recognized == 'ILT'
-np.testing.assert_array_equal(starts, [0, 4, 8])
-np.testing.assert_array_equal(ends, [3, 7, 11])
-print('segmented half-open column intervals:', [(int(a), int(b)) for a, b in zip(starts, ends)])
-print('recognized synthetic text:', recognized)
+
+# Handwritten digits of 8 by 8 pixels. Some are kept away from the classifier.
 digits = load_digits()
-X_train, X_test, y_train, y_test = train_test_split(digits.data, digits.target, test_size=0.25, stratify=digits.target, random_state=0)
-model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, C=1.0))
-model.fit(X_train, y_train)
-prediction = model.predict(X_test)
-accuracy = accuracy_score(y_test, prediction)
-assert prediction.shape == y_test.shape and accuracy > 0.85
-np.testing.assert_allclose(model.named_steps['standardscaler'].mean_, X_train.mean(axis=0))
-print('held-out digit accuracy:', round(accuracy, 6), 'test images:', len(y_test))
+X_train, X_test, y_train, y_test = train_test_split(
+    digits.images, digits.target, test_size=0.4, random_state=0, stratify=digits.target
+)
+reader = KNeighborsClassifier(3).fit(X_train.reshape(-1, 64), y_train)
+rng = np.random.default_rng(0)
+
+
+def house_number():
+    """Four unseen digits side by side, sometimes so close that they touch."""
+    chosen = rng.integers(len(X_test), size=4)
+    parts = []
+    for i in chosen:
+        parts += [X_test[i], np.zeros((8, rng.integers(0, 3)))]
+    return np.hstack(parts), X_test[chosen], y_test[chosen]
+
+
+def segment(strip):
+    """Stage 1: cut wherever a column is empty, and center each piece in 8 columns."""
+    ink = np.r_[0, strip.any(axis=0), 0]
+    starts, ends = np.flatnonzero(np.diff(ink) == 1), np.flatnonzero(np.diff(ink) == -1)
+    wide = np.pad(strip, ((0, 0), (4, 4)))
+    middles = (starts + ends) // 2 + 4
+    return np.array([wide[:, m - 4 : m + 4] for m in middles])
+
+
+def read(pieces):  # Stage 2: one digit at a time
+    return "".join(map(str, reader.predict(pieces.reshape(-1, 64))))
+
+
+whole = by_hand = 0
+for trial in range(1000):
+    strip, pieces, truth = house_number()
+    truth = "".join(map(str, truth))
+    whole += read(segment(strip)) == truth
+    by_hand += read(pieces) == truth  # what if somebody else did the cutting?
+    if trial < 3:
+        print("truth", truth, " found", read(segment(strip)))
+
+p = reader.score(X_test.reshape(-1, 64), y_test)
+print(f"single digits right:       {p:.1%}   (to the power 4: {p**4:.1%})")
+print(f"numbers right, cut by us:  {by_hand / 1000:.1%}")
+print(f"numbers right, whole chain: {whole / 1000:.1%}")
+assert whole < by_hand and abs(by_hand / 1000 - p**4) < 0.03
 ```
 
-The synthetic strip returns ILT with spans [0,3), [4,7), and [8,11). The independent digit classifier obtains about 0.968889 accuracy on 450 held-out images in the pinned environment. Its training-only scaler is checked explicitly. Isolated handwritten digits and controlled glyphs provide runnable component examples; evaluating a photograph pipeline also requires localization and segmentation data.
+A single digit is right in 98.6 percent of the cases. Four in a row are right in about 95 percent if we do the cutting. The whole chain manages only 87. The simple cutting rule causes most of the errors, since it cannot separate digits that touch. More training data for the digits would not change that.
 
-## Pedestrian Detection (Analogous Example)
+## Where this ends
 
-### Training Data Collection
+Our pictures are far simpler than real photos. The text is horizontal, has nearly the same size everywhere and consists of capital letters, and the test pictures come from the same program as the training pictures. A system trained this way will be disappointed by real streets. Artificial data have to be checked against real ones, and the final test must use real photos only.
 
-- **Positive and Negative Examples:** Collect a set of images containing pedestrians (positive examples) and images without them (negative examples). This data forms the basis for training the pedestrian detection model.
+Ceiling analysis needs a pipeline with separate parts and a truth for each of them. Modern systems for reading text often have no such parts. A single network takes the picture of a whole line and outputs the letters, without deciding on cuts first. This avoids errors that come from a wrong early decision, but it needs more data, and there is less to look at when it fails. The question behind the analysis remains good for any system made of parts: before you improve one, find out what a perfect one would be worth.
 
-![Pedestrian Training Set](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/pedestrians_training_set.png)
+## Questions
 
-### Classifier Application
+**1.** You search a photo of 600 by 800 pixels with windows of 82 by 36 and a stride of 8. How many patches is that? The classifier is right on 99.9 percent of patches without a pedestrian. How many false alarms do you expect in an empty street?
 
-- **Standard Human Aspect Ratio:** Apply the trained classifier on a new image using a standard human aspect ratio patch (e.g., 82 x 36 pixels). This step involves moving the patch across the image to detect pedestrians.
-- **Iterative Process:** Iterate this process across the entire image, adjusting the patch position and size to ensure comprehensive pedestrian detection.
+<details>
+<summary>Answer</summary>
 
-![Pedestrians](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/pedestrians.png)
+There are $(\lfloor518/8\rfloor+1)(\lfloor764/8\rfloor+1)=65\cdot96=6240$ patches. One in a thousand is wrong, so about 6 false alarms, for a single window size. Accuracy is a misleading measure when almost all patches are negative. Look at [precision and recall](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/11_machine_learning_system_design.md).
 
-Window proposal generation can be checked independently of a classifier. This example enumerates three-by-three patches at stride two in an eight-by-twelve array and verifies their coordinates. A pedestrian model would require its own trained patch representation and appropriate window sizes, such as height 82 and width 36.
+</details>
 
-```python
-import numpy as np
-from numpy.lib.stride_tricks import sliding_window_view
+**2.** A pipeline has an overall accuracy of 72 percent. With perfect detection it has 89, with perfect segmentation in addition 90, and with perfect recognition 100. Two engineers want to spend half a year on segmentation. What do you say?
 
-image = np.arange(8*12).reshape(8, 12)
-patches = sliding_window_view(image, (3, 3))[::2, ::2]
-assert patches.shape == (3, 5, 3, 3)
-positions = [(2*r, 2*c) for r in range(3) for c in range(5)]
-vectors = patches.reshape(-1, 9)
-assert len(positions) == len(vectors) == 15
-np.testing.assert_array_equal(vectors[0], image[:3, :3].ravel())
-np.testing.assert_array_equal(vectors[-1], image[4:7, 8:11].ravel())
-print("window count:", len(vectors), "first/last origins:", positions[0], positions[-1])
-```
+<details>
+<summary>Answer</summary>
 
-Each position identifies the patch supplied to a trained classifier. Larger objects require additional window sizes or resized images. Enumeration alone verifies coverage and coordinates; detection quality is measured against labeled object locations.
+The best they can reach is one point. Detection is worth up to 17 points and recognition up to 10. Before deciding, look at what detection gets wrong and whether it seems curable. These are the numbers that Andrew Ng uses in his lecture.
 
-## Text Detection in Images
+</details>
 
-### Training and Classifier Deployment
+**3.** Does the gain attributed to a stage depend on the order in which the stages are made perfect?
 
-- **Training Set:** Similar to pedestrian detection, prepare a training set with examples of text and non-text. This dataset is crucial for training the text detection model.
-- **Predefined Window:** Apply a trained classifier to an image using a predefined rectangular window, systematically scanning the image for potential text regions.
+<details>
+<summary>Answer</summary>
 
-![Text Detection](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/text_detection.png)
+Yes. Suppose detection and segmentation each fail in the same 10 percent of the photos. Perfect detection alone brings nothing, because these photos still fail in the second stage, and the 10 points are credited to segmentation. In the other order it would be the detector that gets the credit. The usual order follows the pipeline, since a later stage cannot be given the truth in a meaningful way while the earlier one looks at the wrong place.
 
-A minimal trained foreground detector can use the explicit glyphs defined above and low-intensity backgrounds. The following classifier learns this controlled patch distinction and checks its predictions on the three prototypes and a blank patch:
+</details>
 
-```python
-import numpy as np
-from sklearn.svm import LinearSVC
+**4.** To get more training data for letters, someone mirrors every letter left to right, which has worked well for photos of cats. What happens?
 
-rng = np.random.default_rng(1)
-positive = np.vstack([np.clip(g + rng.normal(0, .05, (30, 3, 3)), 0, 1).reshape(30, 9)
-                      for g in glyphs.values()])
-negative = rng.uniform(0, .1, size=positive.shape)
-patch_X = np.vstack([positive, negative])
-patch_y = np.r_[np.ones(len(positive)), np.zeros(len(negative))]
-detector = LinearSVC(C=1., dual=False, random_state=0).fit(patch_X, patch_y)
-prototypes = np.array([g.ravel() for g in glyphs.values()])
-np.testing.assert_array_equal(detector.predict(prototypes), np.ones(3))
-np.testing.assert_array_equal(detector.predict(np.zeros((1, 9))), [0])
-print("prototype and blank scores:",
-      np.round(detector.decision_function(np.vstack([prototypes, np.zeros(9)])), 6))
-```
+<details>
+<summary>Answer</summary>
 
-### Region Identification
+A mirrored cat is a cat. A mirrored A, H, I, M, O, T, U, V, W, X or Y is still the same letter, at least without serifs and slant. But a mirrored E, R or S never occurs on a sign, and a mirrored lower-case b *is* a d and gets the wrong label. A distortion is allowed only if it keeps the label and could occur in reality.
 
-- **Confidence Levels:** The classifier outputs varying confidence levels, represented by shades of gray, indicating the likelihood of text presence. Higher confidence levels indicate a higher likelihood of text presence.
-- **Expansion Algorithm:** Use an expansion algorithm to identify and enlarge potential text regions. This involves merging nearby regions and eliminating improbable ones based on size or aspect ratio.
-
-![Expansion Algorithm](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/expansion_algorithm.png)
-
-For a binary foreground mask, horizontal dilation can connect nearby character strokes before connected-component labeling. This NumPy/SciPy example uses the synthetic strip above and checks the resulting region count:
-
-```python
-import numpy as np
-from scipy.ndimage import binary_dilation, label, find_objects
-
-foreground = strip > .5
-expanded = binary_dilation(foreground, structure=np.ones((1, 3), dtype=bool))
-components, count = label(expanded)
-regions = find_objects(components)
-assert count == 1 and len(regions) == 1
-row_slice, column_slice = regions[0]
-print("merged region:", (column_slice.start, row_slice.start,
-                         column_slice.stop, row_slice.stop))
-```
-
-The structuring element connects this fixture into one region. Its width defines which gaps are bridged: too much dilation can merge separate words, and too little can split a word. The region is a proposal whose validity still requires the detector and annotation convention.
-
-## Character Segmentation
-
-### 1D Sliding Window Approach
-
-- **Sliding Window:** Slide a one-dimensional window along identified text areas. This technique helps in segmenting the text into individual characters.
-- **Character Separation:** Determine if each window segment represents a potential character separation. Insert divisions between characters when appropriate to ensure accurate segmentation.
-
-![Character Segmentation](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/character_segmentation.png)
-
-For the controlled strip, a vertical projection identifies columns containing foreground. Contiguous active spans become character candidates. The function below retains the half-open interval convention used by NumPy slicing:
-
-```python
-import numpy as np
-
-def segment_columns(image, threshold=.5):
-    active = (image > threshold).any(axis=0)
-    edges = np.diff(np.r_[False, active, False].astype(int))
-    starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
-    return [(int(left), int(right), image[:, left:right])
-            for left, right in zip(starts, ends)]
-
-segments = segment_columns(strip)
-assert [(left, right) for left, right, _ in segments] == [(0,3), (4,7), (8,11)]
-assert all(crop.shape == (3,3) for _, _, crop in segments)
-```
-
-Blank separator columns make this fixture segmentable by projection. Touching characters can have no empty separating column, and an individual character can contain disconnected strokes. Those cases require another segmentation model or a recognizer that works directly on sequences.
-
-## Character Recognition through Data Synthesis
-
-### Training Data Enhancement
-
-- **Grayscale Images:** To recognize characters from image patches, consider using grayscale images for simplicity. This reduces the complexity of the recognition process.
-- **Vast Training Set:** Generate a vast training set by using characters from various fonts and placing them on random backgrounds. This enhances the model’s ability to recognize characters in different contexts.
-- **Distortion Introduction:** Introduce distortions to existing data for a more robust training process. This makes the model more resilient to variations in character appearance.
-
-![Characters](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/characters.png)
-
-The following generator pads the known glyphs, translates them without wrapping pixels, and adds bounded floating-point noise. It keeps every output the same size. Additional font variation would require additional rendered prototypes; this example makes its actual transformations explicit.
-
-```python
-import numpy as np
-
-def augment(glyph, rng):
-    canvas = np.pad(glyph.astype(float), 2)
-    height, width = canvas.shape
-    dy, dx = rng.integers(-1, 2, size=2)
-    padded = np.pad(canvas, 1)
-    translated = padded[1-dy:1-dy+height, 1-dx:1-dx+width]
-    return np.clip(translated + rng.normal(0, .05, translated.shape), 0, 1)
-
-rng = np.random.default_rng(3)
-generated = []
-generated_labels = []
-for symbol, glyph in glyphs.items():
-    for _ in range(10):
-        generated.append(augment(glyph, rng).ravel())
-        generated_labels.append(symbol)
-generated = np.asarray(generated)
-assert generated.shape == (30, 49)
-assert np.isfinite(generated).all() and np.all((0 <= generated) & (generated <= 1))
-assert len(generated_labels) == len(generated)
-print("augmented feature matrix:", generated.shape)
-```
-
-These generated views test a stated transformation family. Whether those transformations preserve labels and resemble deployment images is an empirical question. A large number of synthetic views from a few prototypes does not create the information in equally many independent real examples.
-
-## Calculate the Window Search and Its Coordinates
-
-For image height H, width W, window height h, width w, and stride s, a valid-window scan uses
-
-$$
-\left(\left\lfloor\frac{H-h}{s}\right\rfloor+1\right)
-\left(\left\lfloor\frac{W-w}{s}\right\rfloor+1\right)
-$$
-
-windows when the image is at least as large as the window. With a 100-by-200 image, 20-by-40 windows, and stride ten, this is $9\cdot17=153$. Multiple scales add their window counts and change which object sizes can be represented.
-
-Array indexing uses (row, column), while geometric coordinates use $(x,y)=(\text{column},\text{row})$. In image arrays, slicing is image[row_start:row_stop, column_start:column_stop]. A box written $(x_1,y_1,x_2,y_2)$ uses column boundaries first. Confusing these conventions can produce a correctly shaped crop from the wrong location.
-
-The examples use half-open boxes: width is $x_2-x_1$, height is $y_2-y_1$, and a right boundary is excluded from the crop. A box $(0,0,3,3)$ therefore contains nine pixels. Other annotation systems can include the last pixel; their area formula must be converted before comparing boxes.
-
-## Define Detection and Recognition Metrics Separately
-
-Intersection over union is the overlap area divided by union area. Boxes $(0,0,4,4)$ and $(2,0,6,4)$ have areas sixteen each and intersection area eight, so IoU is $8/(16+16-8)=1/3$. A matching rule based on IoU is another explicit part of detection evaluation.
-
-A recognizer's accuracy on already cropped characters does not include missed text, extra regions, merged characters, or reading-order errors. The synthetic pipeline verifies its spans and final text against known construction. The digit experiment evaluates only classification on supplied isolated crops.
-
-Character error rate commonly uses edit distance divided by reference length, counting substitutions, deletions, and insertions. For reference GATE and prediction GTE, one deletion gives rate $1/4=0.25$. Exact word accuracy counts that entire word as incorrect. An empty reference needs an explicit convention, especially when false inserted text is possible.
-
-For a ten-character word with independent per-character correctness 0.98, the probability of every character being correct is $0.98^{10}\approx0.8171$. Real errors can be correlated through blur, font, or segmentation; this product is an illustrative independence calculation rather than a general word-accuracy formula.
-
-## Conditional Stage Success Explains Pipeline Loss
-
-Let D denote correct detection, S correct segmentation given detection, and R correct recognition given both. The chain rule gives
-
-$$
-P(D\cap S\cap R)=P(D)P(S\mid D)P(R\mid D,S).
-$$
-
-For specified conditional rates 0.90, 0.95, and 0.98, the product is 0.8379. No independence assumption is needed for that conditional expression. Multiplying unrelated marginal benchmark accuracies would not have the same justification, because each stage can be evaluated on a different population of inputs.
-
-This also explains distribution mismatch between training crops and detector-generated crops. A recognizer trained on clean, centered characters may receive clipped, stretched, or multi-character proposals. Evaluation on the actual upstream output assesses that additional difficulty.
-
-## Augment after Separating the Original Units
-
-Random transformations should preserve the intended label. Translating a glyph within a padded canvas can do so; cropping away its distinguishing stroke may not. Color or contrast changes should reflect plausible image acquisition, and arbitrary noise does not automatically reproduce real photographs.
-
-Split original images, documents, or writers before creating their augmented views. If transformed copies of one original appear in both training and validation, the split shares source information. Thousands of related variants can otherwise give an apparently large test set with limited independent evidence.
-
-The digit example uses a stratified image split with a fixed seed and train-fitted scaling. Its approximately 96.89% accuracy describes that split of the bundled dataset. It does not establish generalization to new writers, cameras, languages, or page layouts; those deployment units need their own assessment data.
-
-## Use Error Analysis to Choose the Next Component Change
-
-Record whether each failed word was missed, incorrectly segmented, assigned the wrong characters, or assembled in the wrong order. Keep the original image, box coordinates, and intermediate outputs together so a downstream error is not incorrectly attributed to the recognizer.
-
-An oracle-component experiment can replace one stage's output by annotated correct information and rerun the rest. The resulting improvement estimates what that replacement would recover under the tested downstream behavior. It is not necessarily attainable by an implementable replacement, and improvements from different oracle experiments generally overlap.
-
-For instance, replacing a wrong segmentation can simultaneously remove several character errors. Adding those recovered characters again to an estimated recognition improvement would double-count the same cases. Compare complete rerun outputs and preserve a separate final evaluation after choosing a change.
-
-The executable fixtures isolate coordinate handling, patch enumeration, foreground classification, morphological grouping, span extraction, and character classification. They make each computation inspectable before relying on a larger OCR library or a photographic benchmark. Operational performance still depends on representative labeled images and the complete pipeline's decisions.
-
-## Implement Edit Distance with Checkable Edge Cases
-
-Let $d_{ij}$ be the minimum number of edits turning the first i reference characters into the first j predicted characters. Empty prefixes require $d_{i0}=i$ deletions and $d_{0j}=j$ insertions. For nonempty prefixes,
-
-$$
-d_{ij}=\min\{d_{i-1,j}+1,\ d_{i,j-1}+1,\
-d_{i-1,j-1}+\mathbf1(r_i\ne h_j)\}.
-$$
-
-The three choices delete a reference character, insert a predicted character, or match/substitute the final pair. Filling the table in increasing prefix order ensures that every required smaller problem is already solved.
-
-```python
-import numpy as np
-
-def edit_distance(reference, prediction):
-    table = np.zeros((len(reference)+1, len(prediction)+1), dtype=int)
-    table[:, 0] = np.arange(len(reference)+1)
-    table[0, :] = np.arange(len(prediction)+1)
-    for i, actual in enumerate(reference, 1):
-        for j, guessed in enumerate(prediction, 1):
-            table[i, j] = min(table[i-1, j]+1, table[i, j-1]+1,
-                              table[i-1, j-1]+int(actual != guessed))
-    return int(table[-1, -1])
-
-def character_error_rate(reference, prediction):
-    return edit_distance(reference, prediction)/len(reference) if reference else np.nan
-
-assert edit_distance("GATE", "GTE") == 1
-assert edit_distance("CAT", "CUTS") == 2
-assert edit_distance("GATE", "") == 4
-assert edit_distance("", "A") == 1
-np.testing.assert_allclose(character_error_rate("GATE", "GTE"), .25)
-assert np.isnan(character_error_rate("", "A"))
-```
-
-For GATE versus GTE, the distance is one and the normalized error rate 0.25. For CAT versus CUTS, one substitution and one insertion give distance two and rate $2/3$. The assertions also cover an empty prediction and an empty reference, cases that an apparently correct word example can miss.
-
-An insertion-heavy output can have character error rate greater than one because edit distance is not bounded by reference length. An empty reference still has a well-defined edit distance, but its normalized rate needs a convention. This example returns NaN for that rate and leaves the insertion count available separately.
-
-When aggregating a corpus, summing edit counts and dividing by total reference characters weights characters equally. Averaging word-level rates instead weights each word equally and handles empty references differently. State the chosen aggregation alongside the score.
-
-## Remove Duplicate Region Proposals before Scoring Text
-
-Overlapping windows can propose the same word many times. A region classifier score alone does not decide which proposals refer to one object. Non-maximum suppression sorts by score, keeps a strong box, and suppresses sufficiently overlapping lower-scored boxes according to a stated IoU cutoff.
-
-For boxes $(0,0,4,4)$ and $(1,0,5,4)$, the overlap area is twelve and union area twenty, so IoU is 0.6. A cutoff of 0.5 would suppress the lower-scored proposal after keeping the other. Raising the cutoff retains more overlapping proposals; it can preserve close distinct words but also duplicates.
-
-This rule operates on boxes and their scores. The LinearSVC example produces signed decision scores, whose magnitudes are not automatically calibrated probabilities. The suppression cutoff and classifier threshold are separate development choices. Their effect is assessed on complete matched detections, including missed and duplicate outputs.
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+The outline, the pedestrians and the ceiling analysis follow the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford and Coursera. The complete system behind the figures is in [18_photo_ocr.py](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/18_photo_ocr.py). The digits in the example come with scikit-learn.

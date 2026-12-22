@@ -1,191 +1,260 @@
-# Support Vector Machines: Mathematical Insights
+# Support Vector Machines
 
-Support vector machines fit a decision score using a margin-based loss and a coefficient norm penalty. Comparing hinge with logistic loss explains their objectives. The SVM construction also leads to kernels that can represent nonlinear boundaries.
+Two groups of points lie on a sheet of paper, and you are to separate them with a straight line. If there is a gap between the groups, there are infinitely many ways to do it. Some lines brush past the outermost points of one group. If those points had been measured a little differently, they would be on the wrong side. Most people would draw the line through the middle of the gap, and a *support vector machine* (SVM) does the same. It looks for the widest empty street between the two classes and drives along its centre.
 
-## Understanding Logistic Regression Cost Function
+We arrive there by a small change to logistic regression, and work out the street by hand for three points. Then we replace the straight line by curves, using a measure of similarity called a kernel.
 
-Logistic regression employs a hypothesis function defined as:
+## A cost that stops at zero
 
-$$h_{\theta}(x) = \frac{1}{1 + e^{-\theta^T x}}$$
-
-This function outputs the probability of $y = 1$ given $x$ and parameter $\theta$.
-
-![sigmoid](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/sigmoid2.png)
-
-For a given example where $y = 1$, ideally, $h_{\theta}(x)$ should be close to 1. The cost function for logistic regression is:
-
-$$\text{Cost}(h_{\theta}(x), y) = -y \log(h_{\theta}(x)) - (1 - y) \log(1 - h_{\theta}(x))$$
-
-![log_function](https://user-images.githubusercontent.com/37275728/201519577-c93854b4-1270-4082-9d9b-da0d543b0375.png)
-
-When integrated over all samples, this becomes:
-
-$$J(\theta) = -\frac{1}{m} \sum_{i=1}^{m}[y^{(i)}\log(h_{\theta}(x^{(i)})) + (1 - y^{(i)})\log(1 - h_{\theta}(x^{(i)}))]$$
-
-For signed margin $z=yf(x)$ with labels in $\{-1,1\}$, logistic loss is $\log(1+e^{-z})$. It grows approximately linearly for a very negative margin and decays toward zero for a very positive margin.
-
-## Transitioning to SVM Cost Functions
-
-SVMs modify this logistic cost function to a piecewise linear form. The idea is to use two functions, $cost_1(\theta^T x)$ for $y=1$ and $cost_0(\theta^T x)$ for $y=0$. These functions are linear approximations of the logistic function's cost. The SVM cost function becomes:
-
-$$J(\theta) = C \sum_{i=1}^{m}[y^{(i)} cost_1(\theta^T x^{(i)}) + (1 - y^{(i)}) cost_0(\theta^T x^{(i)})] + \frac{1}{2} \sum_{j=1}^{n} \theta_j^2$$
-
-The parameter $C$ plays a crucial role in SVMs. It balances the trade-off between the smoothness of the decision boundary and classifying the training points correctly.
-
-- A large $C$ applies a higher penalty to misclassified examples, leading to a decision boundary that might have lower bias but higher variance, potentially causing overfitting.
-- A small $C$ makes the decision boundary smoother, possibly with higher bias but lower variance, risking underfitting.
-
-![svm_cost](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/svm_cost.png)
-
-## Large Margin Intuition in SVMs
-
-Support Vector Machines (SVMs) are designed to find a decision boundary not just to separate the classes, but to do so with the largest possible margin. This large margin intuition is key to understanding SVMs.
-
-![large_dist](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/large_dist.png)
-
-### The Concept of Margin in SVMs
-
-When we talk about SVMs, we often refer to minimizing a function of the form `CA + B`. Let's break this down:
-
-- **Minimizing A**: This part relates to minimizing the misclassification errors. If we set the parameter `C` to be very large, we prioritize minimizing these errors. In other words, if `C` is large, we aim to make `A` equal to zero. For this to happen:
-  - If `y = 1`, we need to find a $\theta$ such that $\theta^Tx\geq1$.
-  - If `y = 0`, we need to find a $\theta$ such that $\theta^Tx\leq-1$.
-- **Minimizing B**: This part relates to maximizing the margin. The margin is the distance between the decision boundary and the nearest data point from either class. The optimization problem can be expressed as:
+[Logistic regression](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/06_logistic_regression.md) computes $z=\theta^Tx$ and from it the probability $h_\theta(x)=1/(1+e^{-z})$. For an example with $y=1$ the cost is
 
 $$
-\begin{aligned}
-\text{minimize}\ \frac{1}{2} \sum_{j=1}^{n} \theta_j^2 \\
-\text{subject to}\ \theta^Tx^{(i)} \geq 1\ \text{if}\ y^{(i)}=1 \\
-\theta^Tx^{(i)} \leq -1\ \text{if}\ y^{(i)}=0
-\end{aligned}
+-\log h_\theta(x)=\log(1+e^{-z}).
 $$
 
-### Visualization of Large Margin Classification
-
-In the visualization, the green and magenta lines are potential decision boundaries that might be chosen by a method like logistic regression. However, these lines might not generalize well to new data. The black line, chosen by the SVM, represents a stronger separator. It is chosen because it maximizes the margin, the minimum distance to any of the training samples.
-
-### Understanding the Decision Boundary in SVMs
-
-Assuming we have only two features and $\theta_0 = 0$, we can rewrite the minimization of `B` as:
-
-$$\frac{1}{2}(\theta_1^2 + \theta_2^2) = \frac{1}{2}(\sqrt{\theta_1^2 + \theta_2^2})^2 = \frac{1}{2}||\theta||^2$$
-
-This is essentially minimizing the norm of the vector $\theta$. Now, consider what $\theta^Tx$ represents in this context. If we have a positive training example and we plot $\theta$ on the same axis, we are interested in the inner product of these two vectors, denoted as `p`.
-
-- `p` is actually `p^i`, representing the projection of the training example `i` on the vector $\theta$.
-- The conditions for the classification become:
+It becomes small for large $z$ but never zero, so even an example that is far on the right side keeps pulling at $\theta$ a little. The SVM uses a cost with a corner instead:
 
 $$
-\begin{aligned}
-p^{(i)} \cdot ||\theta|| &\geq 1\ \text{if}\ y^{(i)}=1 \\
-p^{(i)} \cdot ||\theta|| &\leq -1\ \text{if}\ y^{(i)}=0
-\end{aligned}
+\mathrm{cost}_1(z)=\max(0,1-z)\quad\text{for }y=1,\qquad \mathrm{cost}_0(z)=\max(0,1+z)\quad\text{for }y=0.
 $$
 
-![svm_vectors](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/svm_vectors.png)
+![Logistic cost and hinge cost of an example with y = 1](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/12_loss.svg)
 
-## Adapting SVM to Non-linear Classifiers
+| $z$ | $-2$ | $0$ | $0.5$ | $1$ | $2$ |
+| --- | --: | --: | --: | --: | --: |
+| logistic | $2.127$ | $0.693$ | $0.474$ | $0.313$ | $0.127$ |
+| hinge | $3$ | $1$ | $0.5$ | $0$ | $0$ |
 
-Support Vector Machines (SVMs) can be adapted to find non-linear boundaries, which is crucial for handling datasets where the classes are not linearly separable.
+This is the *hinge loss*, named after its shape. The example is classified correctly as soon as $z\geq0$, but the cost is zero only from $z=1$ on. The SVM asks for a safety margin. Beyond it, the example has no influence at all. Neither function counts mistakes, as the gray line does. They grow with the distance to the wrong side, and that makes the sum convex and easy to minimize.
 
-### Non-linear Classification
-
-Consider a training set where a linear decision boundary is not sufficient. The goal is to find a non-linear boundary that can effectively separate the classes.
-
-![Example of a Non-linear Boundary](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/non_linear_boundary.png)
-
-### Introducing Landmarks and Features
-
-1. **Defining Landmarks**: We start by defining landmarks in our feature space. Landmarks ($l^1$, $l^2$, and $l^3$) are specific points in the feature space, chosen either manually or by some heuristic.
-
-    ![Landmarks in Feature Space](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/landmarks.png)
-
-2. **Kernel Functions**: A kernel is a function that computes the similarity between each feature $x$ and the landmarks. For example, the Gaussian kernel for a landmark $l^1$ is defined as:
-
-   $$f_1 = k(x, l^1) = \exp\left(- \frac{||x - l^{(1)}||^2}{2\sigma^2}\right)$$
-
-    - A large $\sigma^2$ leads to smoother feature variation (higher bias, lower variance).
-    - A small $\sigma^2$ results in abrupt feature changes (low bias, high variance).
-
-3. **Prediction Example**: Consider predicting the class of a new point (e.g., the magenta dot in the figure). Using our kernel functions and a specific set of $\theta$ values, we can compute the classification.
-
-    ![Evaluating a New Point](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/landmarks_magneta.png)
-
-    For a point close to $l^1$, $f_1$ will be close to 1, and others will be closer to 0. Hence, for $\theta_0 = -0.5, \theta_1 = 1, \theta_2 = 1, \theta_3 = 0$, the prediction will be 1.
-
-### Choosing Landmarks
-
-- Landmarks are often chosen to be the same as the training examples, resulting in `m` landmarks for `m` training examples.
-- Each example's feature set is evaluated based on its proximity to each landmark using the chosen kernel function.
-
-### Different Kernels
-
-- **Linear Kernel**: Equivalent to no kernel, predicts $y = 1$ if $(\theta^T x) \geq 0$.
-- **Gaussian Kernel**: Useful for creating complex non-linear boundaries.
-- Other types of kernels include Polynomial, String, Chi-squared, and Histogram Intersection kernels.
-
-### Logistic Regression vs. SVM in Non-linear Classification
-
-- **High Feature Count (n) Compared to Examples (m)**: Use logistic regression or SVM with a linear kernel.
-- **Small n, Intermediate m**: Gaussian kernel with SVM is suitable.
-- **Small n, Large m**: SVM with Gaussian kernel may be slow; logistic regression or SVM with a linear kernel is preferred.
-- **SVM's Power**: The ability to use different kernels makes SVMs versatile for learning complex non-linear functions.
-- **Convex Optimization**: The standard objective with a valid positive-semidefinite kernel is convex. Numerical accuracy depends on solver tolerance; equal optimal objective values do not require identical dual coefficients.
-
-## Hinge Loss and Geometric Margin
-
-Use labels $y_i\in\{-1,1\}$ and score $f(x)=w^\top x+b$. The soft-margin objective is
+Added up over the training set and with a penalty for large parameters, the SVM minimizes
 
 $$
-\frac12\|w\|^2+C\sum_i\max(0,1-y_if(x_i)).
+J(\theta)=C\sum_{i=1}^{m}\left[y^{(i)}\mathrm{cost}_1(\theta^Tx^{(i)})+(1-y^{(i)})\mathrm{cost}_0(\theta^Tx^{(i)})\right]+\frac12\sum_{j=1}^{n}\theta_j^2.
 $$
 
-A correctly classified point still incurs hinge loss when its signed score lies between zero and one. Loss reaches zero at the unit functional margin. The intercept is unpenalized in this formulation.
+Regularized logistic regression is written as $A+\lambda B$, where $A$ is the cost of the examples and $B$ the penalty. The SVM is written as $CA+B$. Dividing by $\lambda$ turns one form into the other, so $C$ plays the role of $1/\lambda$: a large $C$ means little regularization. The course also divides by $m$ in logistic regression and not here, which does not move the minimum. As always, $\theta_0$ is not penalized.
 
-The signed distance to the boundary is $y_i(w^\top x_i+b)/\|w\|$. Under hard-margin constraints $y_if(x_i)\geq1$, maximizing minimum distance is equivalent to minimizing $\|w\|^2$. The margin-plane separation is $2/\|w\|$. Rescaling w and b leaves the boundary unchanged but changes functional margins, so the unit constraints fix the scale.
+The prediction is 1 if $\theta^Tx\geq0$ and 0 otherwise. The value $\theta^Tx$ is a score and not a probability.
 
-For negative points $-2,-1$ and positive points $1,2$, the solution $w=1,b=0$ has closest points $-1$ and one. Each lies one unit from the boundary; the margin planes are two units apart.
+## Why this gives the widest street
 
-## Verify a Linear Fit and Reconstruct a Kernel Decision
+Suppose that $C$ is huge and the classes can be separated. Then every bit of hinge loss is so expensive that the solution has none. What remains is to
+
+```math
+\text{minimize}\quad\frac12\sum_{j=1}^{n}\theta_j^2\quad\text{subject to}\quad
+\begin{cases}\theta^Tx^{(i)}\geq 1 & \text{if } y^{(i)}=1,\\ \theta^Tx^{(i)}\leq -1 & \text{if } y^{(i)}=0.\end{cases}
+```
+
+What does a small $\theta$ have to do with a wide street? Let $w=(\theta_1,\ldots,\theta_n)$ be the parameters without $\theta_0$. The boundary is the set of points with $w^Tx+\theta_0=0$, and $w$ is perpendicular to it. Start at a point of the boundary and walk the distance $d$ in the direction of $w$, that is, add $d\thinspace w/\Vert w\Vert$. The score changes by $d\thinspace w^Tw/\Vert w\Vert=d\Vert w\Vert$. So
+
+$$
+\text{score}=d\thinspace\Vert w\Vert,\qquad d=\frac{w^Tx+\theta_0}{\Vert w\Vert}.
+$$
+
+The edges of the street are where the score is $1$ and $-1$. They lie at the distance $1/\Vert w\Vert$ on either side of the boundary, and the street has the width $2/\Vert w\Vert$. Making $w$ small makes the street wide, and the constraints keep all examples off it.
+
+In the course the same argument appears with $\theta_0=0$. There $\theta^Tx^{(i)}=p^{(i)}\Vert\theta\Vert$, where $p^{(i)}$ is the length of the projection of $x^{(i)}$ onto $\theta$. If the projections are short, $\Vert\theta\Vert$ has to be long to reach 1.
+
+### Three points
+
+Take two examples with $y=0$ at $(1,0)$ and $(0,1)$, and one with $y=1$ at $(2,2)$.
+
+![A narrow and the widest street between three points](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/12_margin.svg)
+
+On the left the boundary is $x_1=1.5$. With $w=(2,0)$ and $\theta_0=-3$ the scores are $-1$, $-3$ and $1$, so all constraints hold. The width of the street is $2/2=1$.
+
+For the widest street, note that the problem does not change when $x_1$ and $x_2$ are swapped, so we try $w=(a,a)$. The street is widest when all three points touch its edges:
+
+$$
+a+\theta_0=-1,\qquad 4a+\theta_0=1.
+$$
+
+Subtracting gives $a=2/3$ and then $\theta_0=-5/3$. The length is $\Vert w\Vert=\frac23\sqrt2=0.943$ and the width $2/0.943=2.12$. This is the distance from $(2,2)$ to the midpoint $(0.5,0.5)$ of the two others. That midpoint lies on their side of every street that separates the classes, and no street is wider than the distance between two points on its opposite sides. So our guess was the optimum.
+
+## Support vectors
+
+For general data nobody guesses. But the condition for a minimum tells us what the solution looks like. It is convenient to write $s^{(i)}=1$ for $y^{(i)}=1$ and $s^{(i)}=-1$ for $y^{(i)}=0$. Then both costs are $\max(0,1-s^{(i)}z^{(i)})$. Where the hinge is sloped, its derivative with respect to $w$ is $-s^{(i)}x^{(i)}$. Where it is flat, the derivative is zero, and in the corner it can be anything in between. Setting the derivative of $J$ to zero gives
+
+$$
+w=\sum_{i=1}^{m}\alpha_is^{(i)}x^{(i)},\qquad 0\leq\alpha_i\leq C,\qquad \sum_{i=1}^{m}\alpha_is^{(i)}=0,
+$$
+
+where the last equation comes from the derivative with respect to $\theta_0$. The number $\alpha_i$ depends on where the example lies:
+
+- outside the street, $\alpha_i=0$ and the example plays no part,
+- exactly on the edge, $\alpha_i$ is between $0$ and $C$,
+- inside the street or on the wrong side, $\alpha_i=C$.
+
+The examples with $\alpha_i>0$ are the *support vectors*. They carry the solution, and all others could be deleted without moving the line. For the three points, $\alpha=\frac49$ for $(2,2)$ and $\frac29$ for each of the others. Check: $\frac49(2,2)-\frac29(1,0)-\frac29(0,1)=(\frac23,\frac23)$, and $\frac49-\frac29-\frac29=0$.
+
+Since no $\alpha_i$ exceeds $\frac49$, any $C\geq\frac49$ gives the same street. The parameter $C$ is a cap on the influence of a single example.
+
+## What C does with an outlier
+
+Real classes have stragglers. The data set below, from programming exercise 6, has a cross far to the left, close to the other class.
+
+![Decision boundary and street for C = 0.1, 1 and 100 on data with one outlier](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/12_c.svg)
+
+With $C=100$ the SVM insists on classifying every point. It succeeds by tilting the boundary into an odd position, with a street of width $0.14$. With $C=1$ it accepts one mistake and keeps a street of width $0.78$ in the place where we would have drawn it. With $C=0.1$ the street is $1.58$ wide and has many points on it, all of which are support vectors (circled).
+
+A large $C$ therefore tends towards high variance and a small $C$ towards high bias. If the classes overlap, no value of $C$ separates them. It only sets the price of the violations. Choose $C$ with a [validation set](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/10_applying_machine_learning_advice.md), in steps of about a factor of three.
+
+## Curved boundaries
+
+If one class surrounds the other, no line will do. We could add products and powers of the features, but with many features there are far too many of them. Here is another idea. Pick a few points $l^{(1)},l^{(2)},\ldots$, called *landmarks*, and describe an example by how similar it is to each of them:
+
+$$
+f_k=\exp\left(-\frac{\Vert x-l^{(k)}\Vert^2}{2\sigma^2}\right).
+$$
+
+This *Gaussian kernel* is 1 at the landmark and drops to zero far away. The parameter $\sigma$ sets what "far" means: at the distance $\sigma$ the similarity is $e^{-1/2}=0.61$, at $3\sigma$ it is $0.011$.
+
+Take three landmarks at $(1,3)$, $(4,2.6)$ and $(2.5,0.7)$, $\sigma=1$, and the parameters $\theta=(-0.5,1,1,0)$. We predict 1 if $-0.5+f_1+f_2\geq0$.
+
+![Similarity to one landmark, and the curved region in which the example predicts 1](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/12_landmarks.svg)
+
+Point A at $(1.4,2.8)$ has the squared distance $0.4^2+0.2^2=0.2$ from the first landmark, so $f_1=e^{-0.1}=0.905$. From the second it is $6.8$, so $f_2=0.033$. The score is $0.438$ and the prediction 1. Point B at $(2.5,1)$ has $f_1=0.044$ and $f_2=0.090$. It is close to the third landmark, but $\theta_3=0$. The score is $-0.366$ and the prediction 0. A linear rule in $f$ has become a curved region in $x$.
+
+Where do the landmarks come from? The SVM puts one on *every training example*, which gives $m$ features. That sounds extravagant, but most of them will end up with $\alpha_i=0$.
+
+### The kernel trick
+
+Insert $w=\sum\alpha_is^{(i)}x^{(i)}$ into the score:
+
+$$
+w^Tx+\theta_0=\sum_{i=1}^{m}\alpha_is^{(i)}\left(x^{(i)}\right)^Tx+\theta_0.
+$$
+
+The examples enter only through inner products, and this is true for the training problem as well. So if we want to work with new features $\phi(x)$, we never need $\phi$ itself. We need only the number $K(x,x')=\phi(x)^T\phi(x')$.
+
+For example, let $K(x,x')=(x^Tx')^2$ in two dimensions. Multiplying out shows that it belongs to $\phi(x)=(x_1^2,\sqrt2\thinspace x_1x_2,x_2^2)$. For $x=(1,2)$ and $x'=(3,1)$ the kernel gives $5^2=25$. The long way is $\phi(x)=(1,2\sqrt2,4)$, $\phi(x')=(9,3\sqrt2,1)$ and $9+12+4=25$. In 1000 dimensions $\phi$ would have about half a million entries, and the kernel still costs a single inner product.
+
+The Gaussian kernel belongs to infinitely many features, and we compute with them all the same. Not every measure of similarity is an inner product of some $\phi$. The condition is that the matrix of all $K(x^{(i)},x^{(j)})$ has no negative eigenvalue, whichever points we take (Mercer's condition). Only then is the training problem convex, with no bad local minima.
+
+This also shows a subtle difference to the landmark picture. Computing the features $f_k$ and then training an ordinary linear SVM on them penalizes $\sum\theta_k^2$. The kernel SVM penalizes $\Vert w\Vert^2$ in the space of $\phi$, which equals $\sum_i\sum_j\alpha_i\alpha_js^{(i)}s^{(j)}K(x^{(i)},x^{(j)})$. The two give similar boundaries and not the same one.
+
+### Four corners by hand
+
+The smallest problem that defeats every line is XOR. The corners $(0,1)$ and $(1,0)$ of the unit square have $s=1$, and $(0,0)$ and $(1,1)$ have $s=-1$. Use a Gaussian kernel with $\sigma=0.5$, so that $K=e^{-2d^2}$ for two points at the distance $d$. Neighbouring corners have $K=e^{-2}=0.135$ and opposite ones $K=e^{-4}=0.018$.
+
+By symmetry all $\alpha_i$ are equal and $\theta_0=0$. The score at $(0,1)$ has a contribution from the corner itself, one from the opposite corner in the same class, and two from the neighbours in the other class. We want it to be 1:
+
+$$
+\alpha\left(1+e^{-4}-2e^{-2}\right)=\alpha\left(1-e^{-2}\right)^2=1\quad\Rightarrow\quad\alpha=1.3375.
+$$
+
+All four corners now have the score $1$ or $-1$ as they should. In the centre of the square everything cancels and the score is $0$.
+
+## Choosing sigma
+
+The next data set comes with 211 training and 200 validation examples. We keep $C=1$ and change $\sigma$.
+
+![Decision regions of an SVM with a Gaussian kernel for three values of sigma](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/12_sigma.svg)
+
+With $\sigma=0.03$ each example rules only its immediate surroundings. The SVM draws islands around single points, gets one training example wrong, and errs on 9.5 percent of the validation set. With $\sigma=1$ the similarity hardly changes across the picture and the boundary is almost straight. With $\sigma=0.1$ the validation error is $3.5$ percent. The training error, at $5.2$ percent, is far from the smallest, and it would have led us to the islands.
+
+A small $\sigma$ gives high variance and a large one high bias. Since $C$ also controls this, the two must be searched together on a grid. Look at the middle picture once more: the region at the bottom left, where there are no examples, is assigned to the crosses. Far from all data the similarities vanish and only $\theta_0$ is left, so the answer there means nothing.
+
+## In practice
+
+Scale the features first. The Gaussian kernel adds up squared differences, and if one feature is the area of a house in square feet and another the number of bedrooms, the bedrooms vanish. Learn the scaling from the training part only.
+
+Scikit-learn's `SVC` takes $C$ as defined here. `LogisticRegression` has used the same letter with the same meaning, but from version 1.10 on it asks for `alpha`, which is $1/C$. Instead of $\sigma$ it asks for `gamma`, with $\gamma=1/(2\sigma^2)$, so a large `gamma` is a narrow kernel. There is no kernel called "none": ask for `kernel="linear"`, or use `LinearSVC`, which is faster for many examples and squares the hinge loss by default. With $K$ classes, `SVC` trains one SVM for every pair of classes and lets them vote, while `LinearSVC` trains one per class against the rest, as in the course.
+
+Which method when? The course gives rough numbers for $n$ features and $m$ examples. If $n$ is large compared with $m$, say 10 000 words and 1000 emails, use a linear SVM or logistic regression, because there are too few data for anything more curved. If $n$ is at most about 1000 and $m$ between 10 and 10 000, try the Gaussian kernel. If $m$ is much larger, training a kernel SVM becomes slow, since its cost grows at least with the square of $m$. Then create better features and return to a linear method. Logistic regression and the linear SVM usually give much the same result.
+
+Large neural networks and, for tables of mixed data, boosted decision trees have since taken over many tasks for which the course would have used a kernel. The SVM remains a good choice for some hundreds or thousands of examples with sensible distances between them. It has two parameters to choose, and because there are no local minima the result does not depend on a random start.
+
+When you need probabilities, prefer logistic regression, or fit a calibration on top of the scores with `CalibratedClassifierCV`.
+
+## Try it
+
+The script confirms both hand calculations.
 
 ```python
 import numpy as np
-from sklearn.metrics.pairwise import rbf_kernel
 from sklearn.svm import SVC
-X = np.array([[-2.0], [-1.0], [1.0], [2.0]])
-y = np.array([-1, -1, 1, 1])
-linear = SVC(kernel='linear', C=1000000.0, tol=1e-10).fit(X, y)
-np.testing.assert_allclose(linear.coef_, [[1.0]], atol=1e-08)
-np.testing.assert_allclose(linear.intercept_, [0.0], atol=1e-08)
-np.testing.assert_allclose(np.sort(linear.support_vectors_[:, 0]), [-1.0, 1.0])
-geometric_margin = 1 / np.linalg.norm(linear.coef_)
-np.testing.assert_allclose(geometric_margin, 1.0)
-points = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
-labels = np.array([-1, 1, 1, -1])
-gamma = 2.0
-rbf = SVC(kernel='rbf', gamma=gamma, C=10.0, tol=1e-10).fit(points, labels)
-kernel = np.exp(-gamma * np.sum((points[:, None, :] - rbf.support_vectors_[None, :, :]) ** 2, axis=2))
-manual = kernel @ rbf.dual_coef_[0] + rbf.intercept_[0]
-np.testing.assert_allclose(kernel, rbf_kernel(points, rbf.support_vectors_, gamma=gamma))
-np.testing.assert_allclose(manual, rbf.decision_function(points), atol=1e-10)
-np.testing.assert_array_equal(rbf.predict(points), labels)
-assert np.linalg.eigvalsh(rbf_kernel(points, gamma=gamma)).min() > 0.0
-print('linear w/b/margin:', linear.coef_[0], linear.intercept_, geometric_margin)
-print('RBF XOR decisions:', np.round(manual, 6))
+
+# Part 1: the widest street between two negative examples and one positive one.
+X = np.array([[1, 0], [0, 1], [2, 2]])
+y = np.array([-1, -1, 1])
+svm = SVC(kernel="linear", C=1e6, tol=1e-10).fit(X, y)
+theta, theta0 = svm.coef_[0], svm.intercept_[0]
+alpha = np.abs(svm.dual_coef_[0])
+print("theta =", theta.round(4), " theta0 =", round(theta0, 4))
+print("width of the street:", round(2 / np.linalg.norm(theta), 4))
+print("alpha of the support vectors:", alpha.round(4))
+np.testing.assert_allclose(theta, [2 / 3, 2 / 3], atol=1e-6)
+np.testing.assert_allclose(theta0, -5 / 3, atol=1e-6)
+np.testing.assert_allclose(y * svm.decision_function(X), 1, atol=1e-6)
+np.testing.assert_allclose(np.sort(alpha), [2 / 9, 2 / 9, 4 / 9], atol=1e-6)
+
+# Part 2: XOR, which no straight line can separate, with a Gaussian kernel.
+corners = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+xor = np.array([-1, 1, 1, -1])
+sigma = 0.5
+gamma = 1 / (2 * sigma**2)  # scikit-learn's name for the width of the kernel
+rbf = SVC(kernel="rbf", gamma=gamma, C=10, tol=1e-10).fit(corners, xor)
+
+
+def score(x):  # a weighted vote of the support vectors
+    distance2 = np.sum((rbf.support_vectors_ - x) ** 2, axis=1)
+    return rbf.dual_coef_[0] @ np.exp(-gamma * distance2) + rbf.intercept_[0]
+
+
+by_hand = 1 / (1 - np.exp(-2)) ** 2
+print("XOR: every alpha is", round(by_hand, 4))
+for corner in corners:
+    print(corner, "score", round(score(corner), 4))
+np.testing.assert_allclose(np.abs(rbf.dual_coef_[0]), by_hand, atol=1e-6)
+np.testing.assert_allclose([score(c) for c in corners], xor, atol=1e-6)
+new = np.array([0.2, 0.9])
+np.testing.assert_allclose(score(new), rbf.decision_function([new])[0], atol=1e-8)
 ```
 
-The linear check compares the coefficient, intercept, support vectors, and margin with the hand solution. The RBF check solves a nonlinear XOR fixture, then independently reconstructs its scores from support vectors and stored dual coefficients.
+## Questions
 
-The RBF formula $k(x,z)=e^{-\gamma\|x-z\|^2}$ matches the course parameterization at $\gamma=1/(2\sigma^2)$. With gamma two, points one unit apart have similarity $e^{-2}\approx0.135335$. Raising gamma shortens its distance scale. Scaling coordinates changes this meaning and belongs inside validation folds.
+**1.** In the example with three points we add a fourth at $(5,1)$ with $y=1$. How does the boundary change? What if it is at $(1.5,1.5)$, also with $y=1$?
 
-## Similarity Features and a Kernel SVM Use Different Norms
+<details>
+<summary>Answer</summary>
 
-A kernel decision is $f(x)=\sum_i\alpha_i y_i k(x_i,x)+b$. Support vectors have nonzero dual coefficients. The kernel supplies inner products in a feature space, requiring positive-semidefinite Gram matrices for the standard construction.
+The score of $(5,1)$ is $\frac23\cdot6-\frac53=2.33$. That is beyond the edge at 1, so its hinge loss is zero, its $\alpha$ is zero, and nothing changes. Logistic regression would shift a little.
 
-Creating similarities to landmarks and fitting an ordinary linear model to that vector defines another model. A kernel SVM penalizes the feature-space norm, which becomes a quadratic form in expansion coefficients. Penalizing only their ordinary Euclidean norm generally changes the objective. Matching a similarity formula alone does not establish equivalent fitted models.
+The point $(1.5,1.5)$ has the score $\frac23\cdot3-\frac53=0.33$. It is on the right side but inside the street. With a large $C$ the street has to shrink: $a+\theta_0=-1$ and $3a+\theta_0=1$ give $a=1$, $\theta_0=-2$ and a width of $2/\sqrt2=1.41$.
 
-Large C makes violations more expensive relative to the norm penalty. It can amplify sensitivity to mislabeled observations and does not make nonseparable data separable. Validation should compare complete scaled procedures. An SVM score measures signed decision strength; interpreting it as probability requires an additional fitted probability model.
+</details>
+
+**2.** All features are multiplied by 100. What has to happen to $\sigma$ so that the Gaussian kernel gives the same values? What happens to a linear SVM with a fixed $C$?
+
+<details>
+<summary>Answer</summary>
+
+All distances grow by 100, so $\sigma$ must too, and `gamma` shrinks by a factor of $10^4$.
+
+In the linear SVM the same scores need parameters that are 100 times smaller. The penalty is then $10^4$ times smaller, and the examples count relatively more. The same solution would need a $C$ that is $10^4$ times smaller. A value of $C$ means nothing without the scale of the features.
+
+</details>
+
+**3.** After training with a Gaussian kernel, 206 of 211 examples are support vectors. Is that good or bad?
+
+<details>
+<summary>Answer</summary>
+
+It is a warning. This is the case $\sigma=0.03$ above. Each example knows only about itself, so nearly all are needed, and the model has more or less stored the training set. With $\sigma=0.1$ there are 98. A small $C$ can also produce many support vectors, because the street becomes wide. In that case the cause is too little freedom, so look at the training and validation errors before changing anything.
+
+</details>
+
+**4.** Your SVM with a Gaussian kernel has a training error of 1 percent and a validation error of 15 percent. Which way do you move $C$ and $\sigma$?
+
+<details>
+<summary>Answer</summary>
+
+This is high variance. Decrease $C$, so that single examples have less influence, or increase $\sigma$, so that the score varies more slowly. More training examples would help as well.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+These notes follow Andrew Ng's course [Machine Learning](https://www.coursera.org/learn/machine-learning), offered by Stanford University on Coursera. The two real data sets are those of programming exercise 6, which is [solved in this repository](https://github.com/djeada/Stanford-Machine-Learning/blob/main/src/exercise_6/src/main.ipynb).

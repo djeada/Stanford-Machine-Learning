@@ -1,82 +1,49 @@
-""""
-The goal of this module is to implement all readers and parser
-needed to import the data for the Task 4 from the coding homeworks
-in the Machine Learning course on coursera.com.
-"""
-from typing import Tuple
+"""Reading the digits and the ready-made weights of exercise 4."""
+
+from collections.abc import Sequence
+from pathlib import Path
 
 import numpy as np
-from pathlib import Path
 import scipy.io
 
 
 def read_data(
     path: Path, input_label: str = "X", output_label: str = "y"
-) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Reads the data from a CSV file and returns the data as a tuple of
-    input and output arrays.
-
-    :param path: The path to the CSV file.
-    :param input_label: The label of the input column.
-    :param output_label: The label of the output column.
-    :return: The data as two numpy arrays.
-    """
-
-    data = scipy.io.loadmat(str(path))
-    return data[input_label], data[output_label]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Read a MATLAB file. Returns the m x 400 pixels and the m labels as a flat vector."""
+    data = scipy.io.loadmat(path)
+    return data[input_label], data[output_label].ravel().astype(int)
 
 
 def include_intercept(x: np.ndarray) -> np.ndarray:
-    """
-    Prepends a column of ones to the input array.
-
-    :param x: The input array.
-    :return: The input array with a column of ones prepended.
-    """
-
+    """Put a column of ones in front of the features, the partner of theta_0."""
     if x.ndim == 1:
         x = x[:, np.newaxis]
-
-    return np.insert(x, 0, 1, axis=1)
-
-
-def roll_weights(weights: Tuple[np.ndarray, ...]) -> np.ndarray:
-    """
-    Rolls the weights into a single vector.
-
-    :param weights: The weights as a tuple of numpy arrays.
-    :return: The weights as a single vector.
-    """
-    return np.concatenate([weight.ravel() for weight in weights])
+    return np.column_stack([np.ones(len(x)), x])
 
 
 def map_labels(y: np.ndarray) -> np.ndarray:
-    """
-    Maps the labels to a range from 0 to 9.
-
-    :param y: The labels.
-    :return: The mapped labels.
-    """
+    """MATLAB counts from 1, so the file stores the digit 0 under the label 10. Undo that."""
     return np.where(y == 10, 0, y)
 
 
-def read_weights(path: Path, column_names: Tuple[str, ...]) -> Tuple[np.ndarray, ...]:
+def roll_weights(weights: Sequence[np.ndarray]) -> np.ndarray:
+    """Write all weight matrices, row after row, into one long vector for the optimizer."""
+    return np.concatenate([weight.ravel() for weight in weights])
+
+
+def read_weights(path: Path, column_names: Sequence[str]) -> tuple[np.ndarray, ...]:
+    """Read the named weight matrices from a MATLAB file, in the given order.
+
+    In the file, the ten output units stand for the digits 1, 2, ..., 9, 0. The
+    rows of the output matrix ``Theta2`` are turned round by one, so that here
+    output unit k stands for the digit k.
     """
-    Reads the weights from a CSV file and returns them as a tuple of
-    numpy arrays.
-
-    :param path: The path to the CSV file.
-    :param column_names: The names of the columns containing the weights.
-    :return: The weights as a tuple of numpy arrays.
-    """
-    data = scipy.io.loadmat(str(path))
-
-    result = []
-    for column_name in column_names:
-        if column_name not in data:
-            raise ValueError(f"Column {column_name} not found in {path}")
-
-        result.append(data[column_name])
-    result[1] = np.roll(result[1], 1, axis=0)
-    return tuple(result)
+    data = scipy.io.loadmat(path)
+    missing = [name for name in column_names if name not in data]
+    if missing:
+        raise ValueError(f"{missing} not found in {path}")
+    return tuple(
+        np.roll(data[name], 1, axis=0) if name == "Theta2" else data[name]
+        for name in column_names
+    )

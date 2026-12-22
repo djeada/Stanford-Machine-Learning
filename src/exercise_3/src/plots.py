@@ -1,64 +1,110 @@
-"""
-The goal of this module is to implement all the visualization
-tools needed to graph the data and results of the computations
-for the Task 3 from the coding homeworks in the Machine Learning
-course on coursera.com.
-"""
+"""Figures for exercise 3, in the style that the notes use (tools/mlviz.py)."""
 
-import numpy as np
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
 import matplotlib.pyplot as plt
-from typing import List
+import numpy as np
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "tools"))
+from mlviz import BLUES, DIVERGING, C, use_style
+
+use_style()
+
+
+def _show_image(ax, pixels, cell_size=20, **options):
+    """Draw one row of pixels as an image. MATLAB stores images column by column."""
+    ax.imshow(pixels.reshape(cell_size, cell_size, order="F"), **options)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.spines[:].set_visible(False)
 
 
 def display_grid_of_rows(
-    x: np.ndarray, indices: np.ndarray, cell_size: int = 20, cells_per_row: int = 8
+    x: np.ndarray,
+    indices: Sequence[int],
+    cells_per_row: int = 10,
+    captions: Sequence[str] | None = None,
 ) -> None:
-    """ "
-    Displays a grid with n digits on it. Each index in the indices
-    represents a single digit. There are maximal 10 digits displayed
-    in a single row.
-
-    :param x: The input array.
-    :param indices: The indices of the digits in matrix x.
-    :param cell_size: The size of each cell in the grid.
-    :param cells_per_row: The number of cells per row.
-    :return: None
-    """
-    # number of cells in a single column
-    cells_per_column = int(np.ceil(len(indices) / cells_per_row))
-
-    # create a new figure
-    fig = plt.figure(figsize=(cells_per_row, cells_per_column))
-
-    # iterate over all indices
-    for i, index in enumerate(indices):
-        # create a new subplot
-        ax = fig.add_subplot(cells_per_column, cells_per_row, i + 1)
-        # display the digit
-        ax.imshow(x[index].reshape(cell_size, cell_size).T, cmap="gray")
-        # remove the axis
+    """Show the chosen rows of ``x`` (pixels only, without the constant) as small images."""
+    rows = int(np.ceil(len(indices) / cells_per_row))
+    height = 0.8 if captions is None else 1.1
+    fig, axes = plt.subplots(
+        rows, cells_per_row, figsize=(0.8 * cells_per_row, height * rows), squeeze=False
+    )
+    for ax in axes.flat:
         ax.axis("off")
-
-    # show the figure
+    for k, (ax, index) in enumerate(zip(axes.flat, indices)):
+        ax.axis("on")
+        _show_image(ax, x[index], cmap="gray_r", vmin=0, vmax=1)
+        if captions is not None:
+            ax.set_title(
+                captions[k], fontsize=9, fontweight="normal", loc="center", pad=3
+            )
+    fig.tight_layout(pad=0.4)
     plt.show()
 
 
 def plot_cost_function(
-    cost_history: List[np.ndarray], title: str = "Cost Function Convergence"
+    cost_history: Sequence[Sequence[float]],
+    labels: Sequence[int],
+    title: str = "Cost of the ten classifiers",
 ) -> None:
-    """
-    Plot the cost function convergence.
-    :param cost_history: The cost function history.
-    :param title: The title of the plot.
-    """
+    """One curve per classifier. The easiest and the hardest digit are highlighted."""
+    _, ax = plt.subplots()
+    final = [history[-1] for history in cost_history]
+    marked = {int(np.argmin(final)): C.blue, int(np.argmax(final)): C.red}
+    for i, history in enumerate(cost_history):
+        ax.plot(history, color=marked.get(i, C.light), zorder=3 if i in marked else 2)
+        if i in marked:
+            ax.annotate(f"digit {labels[i]}", (len(history) - 1, history[-1]), (6, 0),
+                        textcoords="offset points", va="center", color=marked[i])  # fmt: skip
+    ax.set(title=title, xlabel="iteration", ylabel=r"cost $J(\theta)$", ylim=(0, None))
+    plt.show()
 
-    plt.figure(figsize=(10, 6))
-    for i, cost in enumerate(cost_history):
-        plt.scatter(
-            np.arange(np.array(cost).size), cost, marker="o", s=5, label=f"Class {i}"
+
+def plot_weights_as_images(thetas: np.ndarray, labels: Sequence[int]) -> None:
+    """The 400 pixel weights of every classifier: red votes for its digit, blue against."""
+    fig, axes = plt.subplots(2, 5, figsize=(9, 4.1))
+    for ax, theta, label in zip(axes.flat, thetas, labels):
+        limit = np.abs(theta[1:]).max()
+        _show_image(ax, theta[1:], cmap=DIVERGING, vmin=-limit, vmax=limit)
+        ax.set_title(f"{label}", loc="center")
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_confusion_matrix(counts: np.ndarray, title: str) -> None:
+    """The mistakes only: row = digit in the image, column = answer. The diagonal is left out."""
+    mistakes = np.where(np.eye(len(counts), dtype=bool), 0, counts)
+    _, ax = plt.subplots(figsize=(5.6, 5.2))
+    ax.imshow(mistakes, cmap=BLUES)
+    for i, j in np.argwhere(mistakes > 0):
+        dark = mistakes[i, j] > 0.45 * mistakes.max()
+        ax.text(
+            j,
+            i,
+            mistakes[i, j],
+            ha="center",
+            va="center",
+            color="white" if dark else C.ink,
         )
-    plt.xlabel("Iterations")
-    plt.ylabel("Cost J")
-    plt.title(title)
-    plt.legend()
+    ax.grid(False)
+    ax.set(title=title, xlabel="answer of the model", ylabel="digit in the image")
+    ax.set_xticks(range(10))
+    ax.set_yticks(range(10))
+    plt.show()
+
+
+def plot_accuracy(
+    values: Sequence[float], curves: dict, title: str, x_label: str
+) -> None:
+    """Accuracy in percent against ``values`` (logarithmic), one curve per entry of ``curves``."""
+    _, ax = plt.subplots()
+    for name, accuracies in curves.items():
+        ax.plot(values, 100 * np.array(accuracies), "o-", label=name)
+    ax.set_xscale("log")
+    ax.set(title=title, xlabel=x_label, ylabel="right answers (%)")
+    ax.legend()
     plt.show()

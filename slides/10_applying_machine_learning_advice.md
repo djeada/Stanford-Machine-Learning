@@ -1,439 +1,224 @@
-# Advice for Applying Machine Learning Techniques and Debugging Learning Algorithms
+# Advice for Applying Machine Learning
 
-## Troubleshooting High Error Rates
+You have trained a model to predict how much water flows out of a dam from the change of its water level. On new days it is far off. What do you do next? You could collect more data. You could add features, or remove some. You could raise the regularization parameter $\lambda$, or lower it. Each of these can take weeks, and half of them would make this particular model no better.
 
-When facing high error rates with a machine learning model, especially when tested on new data, various strategies can be employed to diagnose and address the problem.
+The central idea of this note is that a model can fail in two opposite ways, and that a cheap measurement tells you which one you have. Either it is too rigid to follow the pattern, or it is so flexible that it follows the accidents of the training set as well. The remedies for one are useless or harmful for the other. So measure first, and spend the weeks afterwards.
 
-### Steps for Improvement
+## Three sets of data
 
-1. **Add More Training Data:** Sometimes, the model has not seen enough examples to generalize well.
-2. **Add or Remove Features:** The model might be missing key features that are important for predictions or might be overwhelmed by irrelevant or noisy features.
-3. **Adjust Regularization Parameter ($\lambda$):** If the model is overfitting, increasing the regularization parameter can help. If underfitting, decreasing it might be beneficial.
-4. **Data Splitting:** Divide your dataset into a training set and a test set to assess model performance on unseen data.
-5. **Model Selection with Validation Set:** Create a training, validation, and test set to tune and select the best model.
-6. **Polynomial Degree Analysis:** Plot errors for training and validation sets against polynomial degrees to diagnose high bias (underfitting) or high variance (overfitting).
-7. **Advanced Optimization Algorithms:** Employ sophisticated optimization techniques to minimize the cost function more effectively.
+The data come from programming exercise 5 of the course. There are 12 training examples, 21 validation examples and 21 test examples. Each has one feature $x$, the change of the water level, and a target $y$, the outflow.
 
-## Debugging a Learning Algorithm
+The parameters $\theta$ are chosen to make the training examples fit well, so the error on those examples is a flattering measure of quality. We need examples that $\theta$ has never seen. One such set is still not enough. If we try ten models and keep the one with the smallest error on the held-out set, we have used that set to make a choice, and its error has become flattering too. Hence three sets, each with one job:
 
-Consider a scenario where you have used regularized linear regression to predict home prices, but the model yields high errors on new data.
+- the *training* set determines $\theta$,
+- the *validation* set (the course calls it the cross-validation set, hence the index "cv") determines everything we choose by comparing models, such as the degree of a polynomial or $\lambda$,
+- the *test* set is used once, at the end, to report how good the chosen model is.
 
-### Cost Function
+A common split is 60, 20 and 20 percent. With millions of examples a much smaller share is enough for the last two, because what matters is their absolute size.
 
-Use the cost function for the regularized linear regression:
+The error is measured the same way on every set. For the training set,
 
 $$
-J(\theta) = \frac{1}{2m} \left[ \sum_{i=1}^{m}(h_{\theta}(x^{(i)}) - y^{(i)})^2 + \lambda \sum_{j=1}^{n} \theta_j^2 \right]
+J_{train}(\theta)=\frac{1}{2m}\sum_{i=1}^{m}\left(h_\theta(x^{(i)})-y^{(i)}\right)^2,
 $$
 
-### Next Steps for Improvement
+and $J_{cv}$ and $J_{test}$ are the same formula with the examples and the number $m_{cv}$ or $m_{test}$ of the other sets. There is no $\lambda$ here. The penalty belongs to the cost we minimize during training, where it steers $\theta$ towards small values. It says nothing about how far the predictions are from the truth.
 
-1. **Obtain More Training Data:** Helps the algorithm to better generalize.
-2. **Reduce Feature Set:** Try using fewer features to avoid overfitting.
-3. **Incorporate More Features:** Add new features that might be relevant.
-4. **Add Polynomial Features:** Enables the model to capture more complex relationships.
-5. **Modify $\lambda$:** Adjust the regularization parameter to find the right balance between bias and variance.
+For a classifier the natural error is often simply the fraction of wrong answers. What to do when one class is rare is the subject of the [next note](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/11_machine_learning_system_design.md).
 
-## Evaluating the Hypothesis
+## Two ways to fail
 
-Evaluating the model’s performance involves splitting the data and computing errors:
+Here are three models for the dam: a straight line, a polynomial of degree 8, and the same polynomial with regularization.
 
-### Data Split
+![A straight line, a polynomial of degree 8, and a regularized polynomial of degree 8 fitted to twelve points](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/10_fits.svg)
 
-- **Training Set:** Used to learn the parameters, $\theta$.
-- **Test Set:** Used to compute the test error.
+The outflow is flat for low levels and rises steeply for high ones. A line cannot do that. It misses even the points it was trained on, with $J_{train}=22.37$, and it does about as badly on the validation points, with $J_{cv}=29.43$. This is *underfitting*, or high *bias*.
 
-Here is a simple implementation to split the data into a training set and a test set, train a logistic regression model on the training set, and evaluate it on the test set:
+The polynomial of degree 8 passes almost through every training point: $J_{train}=0.03$. On the validation points it reaches $J_{cv}=53.88$, worse than the line. Most of that comes from the one point on the far right, where the curve shoots up beyond the last training example. This is *overfitting*, or high *variance*.
 
-```python
-import numpy as np
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score
-from sklearn.model_selection import train_test_split
+The pair of numbers is the diagnosis. If the training error is already unacceptable, the model is too rigid. If the training error is fine and the validation error is much larger, it is too flexible. A model can have both problems at once, with a high training error and a large gap on top.
 
-# Mock data
-X = np.array([[0.5, 1.5],
-              [1.5, 0.5],
-              [3, 3.5],
-              [2, 2.5],
-              [1, 1],
-              [3.5, 4],
-              [2.5, 3],
-              [1, 0.5]])
-y = np.array([0, 0, 1, 1, 2, 2, 1, 0])  # 0: Triangle, 1: Cross, 2: Square
+"High" needs a yardstick. Always predicting the training mean gives $J_{cv}=82.25$ here, so the line has learned something. At the other end, ask how well a person or an existing system does the same task. If experts misread 5 percent of the X-ray images, a training error of 6 percent is not a bias problem.
 
-# Binary classification for simplicity (convert multi-class to binary problem)
-y_binary = (y == 1).astype(int)
+### A case we can do by hand
 
-# Split data into training and test sets
-X_train, X_test, y_train, y_test = train_test_split(X, y_binary, test_size=0.3, random_state=42)
+Take the five training points $x=-2,-1,0,1,2$ with $y=x^2$, that is $y=4,1,0,1,4$. The best line has slope zero by symmetry, and its height is the mean of the targets, $10/5=2$. The errors are $-2,1,2,1,-2$, so the squares add up to $14$ and $J_{train}=14/10=1.4$.
 
-# Initialize the logistic regression model
-model = LogisticRegression()
+At the new points $x=-1.5,-0.5,0.5,1.5$ the targets are $2.25,0.25,0.25,2.25$. The line still says 2. The squared errors are $0.0625,3.0625,3.0625,0.0625$, so $J_{cv}=6.25/8=0.78$. Both numbers are far from zero, although the data contain no noise at all. That is pure bias. Adding a million more points of the same parabola would leave the line just as wrong.
 
-# Train the model on the training set
-model.fit(X_train, y_train)
+### Where the names come from
 
-# Make predictions on the test set
-y_test_pred = model.predict(X_test)
+Now suppose that each measured $y$ also carries random noise with variance $\sigma^2$. Imagine collecting the training set many times over. Each time the noise is different, and so is the prediction $h(x)$ at a fixed $x$. Call its average over all these repetitions $\bar h(x)$, and let $f(x)$ be the true value. For a new measurement $y=f(x)+e$ the prediction error splits into three parts,
 
-# Evaluate the model
-test_accuracy = accuracy_score(y_test, y_test_pred)
+$$
+y-h(x)=e+\left(f(x)-\bar h(x)\right)+\left(\bar h(x)-h(x)\right).
+$$
 
-print("Test Accuracy:", test_accuracy)
-print("Test Predictions:", y_test_pred)
-print("Actual Labels:", y_test)
+Square this and take the average. The first and the last part are zero on average and independent of each other, and the middle part is a constant, so all products of two different parts average to zero. What remains is
+
+```math
+\text{expected squared error}=\underbrace{\sigma^2}_{\text{noise}}+\underbrace{\left(f(x)-\bar h(x)\right)^2}_{\text{bias squared}}+\underbrace{\text{average of }\left(h(x)-\bar h(x)\right)^2}_{\text{variance}}.
 ```
 
-### Test Error Calculation
+Try it at $x=0$ in the example above, with noise of variance 1. The line predicts the mean of the five targets there. On average that is $2$, while the truth is $0$, so the squared bias is $4$. The mean of five noisy numbers has variance $1/5$. The expected squared error is $1+4+0.2=5.2$.
 
-Compute the test error using the learned parameters:
+With ten measurements at each of the five positions the variance falls to $1/50$, and the error only to $5.02$. More data attack the smallest term. A quadratic has no bias, and with five points its variance at $x=0$ is $17/35=0.49$, more than twice that of the line. Its error is $1.49$. We paid a little variance and got rid of a lot of bias.
 
-$$J_{test}(\theta) = \frac{1}{2m_{test}} \sum_{i=1}^{m_{test}}(h_{\theta}(x^{(i)}_{test}) - y^{(i)}_{test})^2$$
+In practice we have one training set and see only the sum of the three terms. The names are a way of thinking, and $J_{train}$ and $J_{cv}$ are the evidence.
 
-This step helps to evaluate how well the model generalizes to new, unseen data.
+## Choosing the degree and lambda
 
-For binary targets, mean squared probability error is the Brier score. The code reports one half of that score, matching the displayed factor $1/(2m)$. It differs from logistic cross-entropy and from label accuracy:
+To choose a degree, train one polynomial per degree on the training set, compute $J_{cv}$ for each, and take the smallest. The left panel shows the result for the dam.
+
+![Training and validation error against the degree of the polynomial and against the regularization parameter](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/10_selection.svg)
+
+The training error can only fall as the degree grows, because a polynomial of degree 3 is also one of degree 4 with $\theta_4=0$. The validation error falls and then rises. Its smallest value is $5.77$ at degree 3.
+
+The second way is to keep the flexible model and restrain it. We minimize
+
+$$
+\frac{1}{2m}\left[\sum_{i=1}^{m}\left(h_\theta(x^{(i)})-y^{(i)}\right)^2+\lambda\sum_{j=1}^{n}\theta_j^2\right]
+$$
+
+for a range of values such as $\lambda=0.01,0.03,0.1,0.3,1,3,10$, each about three times the one before. The powers of $x$ must first be brought to a common scale, since $x^8$ is around $10^{13}$ and $x$ around $40$. The mean and the standard deviation for this scaling are computed from the training set only.
+
+| $\lambda$ | $J_{train}$ | $J_{cv}$ |
+| --: | --: | --: |
+| $0.01$ | $0.22$ | $17.15$ |
+| $0.1$ | $0.44$ | $7.93$ |
+| $1$ | $1.96$ | $4.26$ |
+| $3$ | $4.53$ | $3.83$ |
+| $10$ | $14.83$ | $8.89$ |
+| $100$ | $56.73$ | $56.29$ |
+
+In the right panel everything runs the other way round. A small $\lambda$ leaves the model flexible and gives high variance. A huge $\lambda$ presses all $\theta_j$ except $\theta_0$ towards zero, and the prediction approaches the training mean, which is high bias. The validation set picks $\lambda=3$, with a smaller error than any of the plain polynomials.
+
+Now, and only now, we open the test set: $J_{test}=3.57$. The line would have had $32.51$.
+
+Do not take the value 3 too seriously. We pooled the 33 training and validation points and split them at random 500 times into 12 and 21. The best $\lambda$ on our grid was $0.3$ most often, and it ranged from $0$ to $30$. With so few points the validation error is itself a noisy measurement. When data are this scarce, use *k-fold cross-validation*: cut the data into, say, ten parts, hold out each part in turn, and average the ten errors. In scikit-learn this is `GridSearchCV`. Give it a `Pipeline` that contains the scaling, so that the scaling is learned anew in every fold.
+
+## Learning curves
+
+Before you collect more data, find out whether they would help. Train on 5 examples, on 6, on 7, and so on, and plot both errors against $m$. For the figure we pooled the 33 points again, held out 11 at random, trained on $m$ of the rest, and repeated this 400 times. The lines are medians. The bands contain the middle half of the repetitions.
+
+![Learning curves of a straight line and of a polynomial of degree 8](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/10_learning_curves.svg)
+
+The training error rises with $m$ in both panels, which looks odd at first. It is easy to pass a line close to five points and harder to pass it close to twenty.
+
+For the line, the two curves meet at a high level. There is nothing left to gain, because the training error is a kind of floor and the floor is too high. This is what high bias looks like, and more data are wasted on it. For the polynomial of degree 8, with $\lambda=0.01$, the training error stays low and the held-out error keeps coming down towards it. There is a gap, and data close it. This is high variance.
+
+The bands carry a second message. A learning curve from a single random subset wanders up and down, and a small dip in it means nothing. Repeat with different subsets before you read anything into the shape.
+
+## What to try next
+
+| Remedy | helps against |
+| --- | --- |
+| more training examples | high variance |
+| fewer features | high variance |
+| larger $\lambda$ | high variance |
+| additional features, or powers and products of the old ones | high bias |
+| smaller $\lambda$ | high bias |
+
+For neural networks the same table holds, with the number of units and layers in the role of the features. A small network is cheap to train and prone to underfitting. A large one is prone to overfitting, and in the course's experience a large network with regularization usually does better than a small one without. Increase the size until the training error is low enough, then deal with the gap.
+
+A high training error may also have a duller cause. Perhaps gradient descent has not converged, the gradient is wrong, or the labels are. Plot the cost against the iterations and check the gradient [numerically](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/09_neural_networks_learning.md). As a further test, train on five examples. A flexible model should be able to learn them by heart. If it cannot, look for a bug.
+
+## Try it
+
+The script below repeats the choice of $\lambda$. The numbers are rounded to one decimal, so the errors differ slightly from the table. `Ridge` in scikit-learn minimizes the sum of the squared errors plus `alpha` times the sum of the squared weights. The course divides both terms by $2m$, which does not move the minimum, so `alpha` is our $\lambda$. Neither penalizes $\theta_0$.
 
 ```python
 import numpy as np
-from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import train_test_split
-
-# Sigmoid function
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-# Hypothesis function
-def hypothesis(theta, X):
-    return sigmoid(np.dot(X, theta))
-
-# Test error function
-def compute_test_error(theta, X_test, y_test):
-    m_test = len(y_test)
-    h = hypothesis(theta, X_test)
-    error = (1 / (2 * m_test)) * np.sum((h - y_test) ** 2)
-    return error
-
-# Example usage
-if __name__ == "__main__":
-    # Sample data
-    X = np.array([[0.5, 1.5],
-                  [1.5, 0.5],
-                  [3, 3.5],
-                  [2, 2.5],
-                  [1, 1],
-                  [3.5, 4],
-                  [2.5, 3],
-                  [1, 0.5]])
-    y = np.array([0, 0, 1, 1, 2, 2, 1, 0])  # 0: Triangle, 1: Cross, 2: Square
-
-    # Binary classification for simplicity (convert multi-class to binary problem)
-    y_binary = (y == 1).astype(int)
-
-    # Split data into training and test sets
-    X_train, X_test, y_train, y_test = train_test_split(X, y_binary, test_size=0.3, random_state=42)
-
-    # Initialize the logistic regression model
-    model = LogisticRegression()
-
-    # Train the model on the training set
-    model.fit(X_train, y_train)
-
-    # Get the learned parameters
-    theta = np.hstack([model.intercept_, model.coef_[0]])
-
-    # Add intercept term to test set
-    X_test = np.hstack([np.ones((X_test.shape[0], 1)), X_test])
-
-    # Compute the test error
-    test_error = compute_test_error(theta, X_test, y_test)
-
-    print("Test Error:", test_error)
-```
-
-## Model Selection Process
-
-When applying machine learning algorithms, selecting the right model and parameters is crucial. This includes choosing the regularization parameter or the polynomial degree for regression models. The challenge is to balance between underfitting (high bias) and overfitting (high variance).
-
-1. **Determine Polynomial Degree (`d`):** You may want to choose between different degrees of polynomial models, ranging from linear ($d=1$) to higher-degree polynomials.
-
-For example, models can range from $h_{\theta}(x) = \theta_0 + \theta_1x$ to $h_{\theta}(x) = \theta_0 + ... + \theta_{10}x^{10}$.
-
-2. **Train Models:** Train each model on the training dataset to obtain the parameter vector $\theta^d$ for each degree $d$.
-
-3. **Compute Validation Error:** Compare candidates using validation observations or inner cross-validation; reserve the final test set for the selected procedure.
-
-4. **Cross-Validation:** Refit preprocessing and coefficients within each training fold, then average comparable held-out losses.
-
-5. **Model Selection:** Select using cross-validation, refit on development data, and then assess the frozen procedure on the final test set.
-
-## Error Metrics
-
-I. Training Error:
-
-$$
-J_{train}(\theta) = \frac{1}{2m}  \sum_{i=1}^{m}(h_{\theta}(x^{(i)}) - y^{(i)})^2
-$$
-
-II. Cross-Validation Error:
-
-$$
-J_{cv}(\theta) = \frac{1}{2m_{cv}}  \sum_{i=1}^{m_{cv}}(h_{\theta}(x^{(i)}_{cv}) - y^{(i)}_{cv})^2
-$$
-
-III. Test Error:
-
-$$
-J_{test}(\theta) = \frac{1}{2m_{test}}  \sum_{i=1}^{m_{test}}(h_{\theta}(x^{(i)}_{test}) - y^{(i)}_{test})^2
-$$
-
-Let's create a mock example in Python to demonstrate these error metrics. We'll use synthetic data for simplicity:
-
-```python
-import numpy as np
-from sklearn.model_selection import train_test_split
-from sklearn.linear_model import LinearRegression
-
-# Generate synthetic data
-np.random.seed(42)
-X = 2 * np.random.rand(100, 1)
-y = 4 + 3 * X + np.random.randn(100, 1)
-
-# Split the data into training, cross-validation, and test sets
-X_train, X_temp, y_train, y_temp = train_test_split(X, y, test_size=0.4, random_state=42)
-X_cv, X_test, y_cv, y_test = train_test_split(X_temp, y_temp, test_size=0.5, random_state=42)
-
-# Define a simple linear regression model
-model = LinearRegression()
-model.fit(X_train, y_train)
-
-# Predict on training, cross-validation, and test sets
-y_train_pred = model.predict(X_train)
-y_cv_pred = model.predict(X_cv)
-y_test_pred = model.predict(X_test)
-
-# Calculate the error metrics
-def calculate_error(y_true, y_pred):
-    m = len(y_true)
-    return (1/(2*m)) * np.sum((y_pred - y_true)**2)
-
-J_train = calculate_error(y_train, y_train_pred)
-J_cv = calculate_error(y_cv, y_cv_pred)
-J_test = calculate_error(y_test, y_test_pred)
-
-print(f'Training Error: {J_train}')
-print(f'Cross-Validation Error: {J_cv}')
-print(f'Test Error: {J_test}')
-```
-
-This example demonstrates how to compute and compare the training, cross-validation, and test errors for a machine learning model.
-
-## Diagnosing Bias vs. Variance
-
-Diagnosing the nature of the error (high bias or high variance) can guide you in improving your model.
-
-### Visual Representation
-
-![Bias vs Variance Diagnosis](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/diagnosis.png)
-
-### Plotting Error vs. Polynomial Degree
-
-By plotting the training and cross-validation errors against the degree of the polynomial, you can visually assess the nature of the problem:
-
-![Error vs Polynomial Degree](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/error_vs_d.png)
-
-- **High Bias (Underfitting):** Both training and cross-validation errors are high. The model is too simple and does not capture the underlying trend in the data well.
-
-- **High Variance (Overfitting):** Low training error but high cross-validation error. The model is too complex and captures noise in the training data, failing to generalize well.
-
-## Regularized Linear Regression Model
-
-Consider a high-order polynomial linear regression model:
-
-$$h_{\theta}(x) = \theta_0 + \theta_1x + \theta_2x^2 + \theta_3x^3 + \theta_4x^4$$
-
-The regularized cost function for this model is:
-
-$$J(\theta) = \frac{1}{2m} \left[ \sum_{i=1}^{m}(h_{\theta}(x^{(i)}) - y^{(i)})^2 + \lambda \sum_{j=1}^{n} \theta_j^2 \right]$$
-
-- **$\lambda$:** Regularization parameter controlling the degree of regularization.
-- **$\theta_j$:** Coefficients of the polynomial terms.
-- **$m$:** Number of training examples.
-- **$n$:** Number of features (polynomial terms in this case).
-
-## Impact of the Regularization Parameter ($\lambda$)
-
-The choice of $\lambda$ has a significant impact on the model's performance:
-
-- **High $\lambda$ (High Bias):** Leads to underfitting as it overly penalizes the coefficients, resulting in a too simple model.
-- **Intermediate $\lambda$:** Balances between bias and variance, often yielding a well-performing model.
-- **Small $\lambda$ (High Variance):** Leads to overfitting as it does not sufficiently penalize the coefficients, allowing the model to fit too closely to the training data.
-
-![Effect of Lambda on Regularization](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/lambda.png)
-
-Try a range of $\lambda$ values, for each value minimize $J(\theta)$ to find $\theta^{(i)}$, and then compute the average squared error on the cross-validation set. Choose the $\lambda$ that results in the lowest error.
-
-## Learning Curves
-
-Learning curves plot the training error and cross-validation error against the number of training examples. They help diagnose bias and variance issues.
-
-Plotting Learning Curves:
-
-- **$J_{train}$ (Training Error):** Average squared error on the training set.
-- **$J_{cv}$ (Cross-Validation Error):** Average squared error on the cross-validation set.
-- **$m$:** Number of training examples.
-
-![Learning Curve Visualization](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/learning_curve.png)
-
-- **Small Training Sets:** $J_{train}$ tends to be lower because the model can fit small datasets well.
-- **As $m$ Increases:** Validation error may improve when representative information reduces estimation variance. A realized learning curve need not decrease monotonically.
-
-### Diagnosing Bias vs. Variance from Learning Curves
-
-- **High Bias (Underfitting):** Both $J_{train}$ and $J_{cv}$ are high, and adding more training data does not significantly improve performance.
-- **High Variance (Overfitting):** $J_{train}$ is low, but $J_{cv}$ is much higher. Increasing the training set size can help the model generalize better.
-
-We'll use linear regression for simplicity, but the process can be adapted to other models, including logistic regression.
-
-Here's the implementation:
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import log_loss
-from sklearn.model_selection import train_test_split
-
-# Function to compute training and cross-validation errors
-def learning_curves(X, y, X_val, y_val, model):
-    m = len(y)
-    train_errors = []
-    val_errors = []
-
-    for i in range(2, m + 1):
-        if np.unique(y[:i]).size < 2:
-            train_errors.append(np.nan)
-            val_errors.append(np.nan)
-            continue
-        # Train the model on the first i training examples
-        model.fit(X[:i], y[:i])
-
-        # Compute training error
-        y_train_predict = model.predict_proba(X[:i])[:, 1]
-        train_error = log_loss(y[:i], y_train_predict, labels=[0, 1])
-        train_errors.append(train_error)
-
-        # Compute cross-validation error
-        y_val_predict = model.predict_proba(X_val)[:, 1]
-        val_error = log_loss(y_val, y_val_predict, labels=[0, 1])
-        val_errors.append(val_error)
-
-    return train_errors, val_errors
-
-# Plotting function
-def plot_learning_curves(train_errors, val_errors):
-    plt.plot(np.arange(2, len(train_errors) + 2), train_errors, label='Training Error')
-    plt.plot(np.arange(2, len(val_errors) + 2), val_errors, label='Cross-Validation Error')
-    plt.xlabel('Number of Training Examples')
-    plt.ylabel('Error')
-    plt.title('Learning Curves')
-    plt.legend()
-    plt.grid(True)
-    plt.show()
-
-# Example usage
-if __name__ == "__main__":
-    # Sample data (features and labels)
-    X = np.array([[0.5, 1.5],
-                  [1.5, 0.5],
-                  [3, 3.5],
-                  [2, 2.5],
-                  [1, 1],
-                  [3.5, 4],
-                  [2.5, 3],
-                  [1, 0.5]])
-    y = np.array([0, 0, 1, 1, 2, 2, 1, 0])  # 0: Triangle, 1: Cross, 2: Square
-
-    # Binary classification for simplicity (convert multi-class to binary problem)
-    y_binary = (y == 1).astype(int)
-
-    # Split data into training and cross-validation sets
-    X_train, X_val, y_train, y_val = train_test_split(X, y_binary, test_size=0.3, random_state=42)
-
-    # Initialize the logistic regression model
-    model = LogisticRegression()
-
-    # Compute learning curves
-    train_errors, val_errors = learning_curves(X_train, y_train, X_val, y_val, model)
-
-    # Plot learning curves
-    plot_learning_curves(train_errors, val_errors)
-```
-
-## Diagnose the Mechanism before Choosing an Intervention
-
-Large training loss can reflect insufficient capacity, excessive regularization, failed optimization, incorrect array shapes, or poor labels. A train/validation gap can reflect overfitting, but also different input populations or leakage in the training score. Each mechanism suggests different work.
-
-Check the objective and gradient on a small fixture, then compare with a baseline on the same metric and split. Check duplicates, groups, time order, and feature availability before interpreting the gap as a pure bias–variance problem.
-
-For squared-error prediction at a fixed x, averaging over possible training datasets gives
-
-$$
-E[(Y-\hat f_D(x))^2\mid x]
-=\mathrm{Var}(Y\mid x)
-+\{E_D[\hat f_D(x)]-E[Y\mid x]\}^2
-+\mathrm{Var}_D(\hat f_D(x)),
-$$
-
-under the independent future-outcome setup. Noise, squared bias, and estimator variance are conceptual components; one pair of training and validation scores does not identify them separately.
-
-## Worked Underfitting Example with Clean Selection
-
-Take training coordinates $-2,-1,0,1,2$ and targets $x^2$. The fitted line has slope zero and intercept two. Its squared errors are $4,1,4,1,4$, giving training MSE $14/5=2.8$.
-
-At held-out coordinates $-1.5,-0.5,0.5,1.5$, the targets are $2.25,0.25,0.25,2.25$. Prediction two gives MSE $(0.0625+3.0625+3.0625+0.0625)/4=1.5625$. The model is too restricted for this quadratic relationship.
-
-```python
-import numpy as np
-from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_squared_error
-from sklearn.model_selection import GridSearchCV, KFold
-from sklearn.pipeline import Pipeline
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
-X_train = np.arange(-2.0, 3.0).reshape(-1, 1)
-y_train = X_train[:, 0] ** 2
-X_test = np.array([[-1.5], [-0.5], [0.5], [1.5]])
-y_test = X_test[:, 0] ** 2
-line = LinearRegression().fit(X_train, y_train)
-np.testing.assert_allclose(line.intercept_, 2.0)
-np.testing.assert_allclose(mean_squared_error(y_train, line.predict(X_train)), 2.8)
-np.testing.assert_allclose(mean_squared_error(y_test, line.predict(X_test)), 1.5625)
-pipeline = Pipeline([('features', PolynomialFeatures(include_bias=False)), ('scale', StandardScaler()), ('model', LinearRegression())])
-search = GridSearchCV(pipeline, {'features__degree': [1, 2]}, cv=KFold(5, shuffle=True, random_state=0), scoring='neg_mean_squared_error')
-search.fit(X_train, y_train)
-assert search.best_params_['features__degree'] == 2
-test_mse = mean_squared_error(y_test, search.predict(X_test))
-assert test_mse < 1e-20
-print('linear train/test MSE:', 2.8, 1.5625)
-print('CV-selected degree:', search.best_params_['features__degree'])
-print('quadratic test MSE:', f'{test_mse:.2e}')
+
+# Change of the water level behind a dam, and the water that flows out.
+# These are the points of programming exercise 5, rounded to one decimal.
+x = [-15.9, -29.2, 36.2, 37.5, -48.1, -8.9, 15.3, -34.7, 1.4, -44.4, 7.0, 22.8]
+y = [2.1, 1.2, 34.4, 36.8, 2.8, 2.1, 14.7, 2.6, 3.7, 3.7, 7.6, 22.8]
+x_cv = [-16.7, -14.6, 34.5, -47.0, 37.0, -40.7, -4.5, 26.5, -42.8, 25.4, -31.1]
+x_cv += [27.3, -3.3, -1.8, -40.7, -50.0, -17.4, 3.6, 7.1, 46.3, 14.6]
+y_cv = [4.2, 4.1, 31.9, 10.6, 31.8, 5.0, 4.5, 22.3, 0.0, 20.5, 3.9]
+y_cv += [19.4, 4.9, 11.1, 7.5, 1.5, 2.7, 10.9, 8.3, 52.8, 13.4]
+x_test = [-33.3, -37.9, -51.2, -6.1, 21.3, -40.3, -14.5, 32.6, 13.4, 44.2, -1.1]
+x_test += [-12.8, 34.1, 39.2, 2.0, 29.6, -23.7, -9.0, -55.9, -35.7, 9.5]
+y_test = [3.3, 5.4, 0.1, 6.2, 17.1, 0.8, 2.8, 28.6, 17.0, 55.4, 4.1]
+y_test += [8.3, 31.3, 39.2, 8.1, 24.1, 2.5, 6.6, 6.0, 4.7, 10.8]
+
+
+def J(model, x, y):  # the plain error: the penalty is for training only
+    return np.mean((model.predict(np.c_[x]) - y) ** 2) / 2
+
+
+def train(degree, lam):  # scaling is learned from the training points alone
+    powers = PolynomialFeatures(degree, include_bias=False)
+    return make_pipeline(powers, StandardScaler(), Ridge(alpha=lam)).fit(np.c_[x], y)
+
+
+line = train(1, 0)
+print(
+    f"straight line    J_train {J(line, x, y):6.2f}   J_cv {J(line, x_cv, y_cv):6.2f}"
+)
+models = {lam: train(8, lam) for lam in (0.01, 0.1, 1, 3, 10, 100)}
+for lam, model in models.items():
+    print(f"lambda = {lam:<6}  J_train {J(model, x, y):6.2f}   ", end="")
+    print(f"J_cv {J(model, x_cv, y_cv):6.2f}")
+best = min(models, key=lambda lam: J(models[lam], x_cv, y_cv))
+print(f"chosen: {best}, and only now J_test = {J(models[best], x_test, y_test):.2f}")
+
+assert best == 3
+errors = [J(model, x, y) for model in models.values()]
+assert errors == sorted(errors)  # a larger penalty never fits the training set better
+assert J(models[best], x_test, y_test) < J(line, x_test, y_test) / 5
 ```
 
-Cross-validation chooses the degree using only the five training points. Polynomial expansion and scaling are inside the pipeline and are refitted in each fold. The reserved targets are used afterward for final MSE assessment. The selected quadratic reproduces the constructed relationship to floating-point precision.
+## Where this advice stops
 
-This isolates underfitting without observation noise. Higher degree does not always help: noisy interpolation can fit disturbances and behave poorly between sampled coordinates. Repeated, task-appropriate validation separates useful flexibility from sample-specific fit.
+Everything above assumes that the three sets are drawn from the same source as the data the model will meet. If the validation days come from a wet spring and the training days from a dry summer, the gap between $J_{train}$ and $J_{cv}$ is not variance, and a larger $\lambda$ will not close it. Collect examples of the kind you will be asked about.
 
-## Read Learning Curves as Measurements with Variation
+A random split is also wrong when examples are related. Ten X-ray images of the same patient must all go into the same set, or the model is tested on people it knows. For a forecast, train on the past and validate on what came later.
 
-Each curve point should refit the complete procedure at its stated sample size. Reusing coefficients or a scaler from the largest sample changes that experiment. Binary logistic regression also requires examples from both classes; a one-observation prefix cannot provide them.
+Finally, the picture of a validation error that falls and then rises is not a law. Very large neural networks can reach zero training error and still predict well, and their test error may fall a second time as they grow. This was described as *double descent* by Belkin and others in 2019. The two measurements remain useful there. The belief that a perfect fit to the training set is always a bad sign does not.
 
-The small plotting example skips prefixes with only one class. A substantive curve should use representative stratified subsets where appropriate and repeat subsampling. Preserve groups or time order when deployment requires it. Variability across replicates or splits should accompany mean scores.
+## Questions
 
-When both losses plateau high relative to a meaningful baseline, changing representation or capacity may help after optimization is checked. A persistent gap can make representative data or stronger regularization useful. If validation inputs differ from training inputs, collecting from that population may matter more than enlarging the existing sample.
+**1.** A classifier is wrong on 1 percent of the training examples and on 11 percent of the validation examples. People are wrong on about 1 percent. A colleague proposes to add 20 new features. What do you answer?
 
-Selecting many configurations adapts the procedure to validation results. A final held-out assessment remains informative while it stays outside those choices. The [scikit-learn leakage guide](https://scikit-learn.org/1.8/common_pitfalls.html) explains why preprocessing and selection belong inside the fitted training procedure.
+<details>
+<summary>Answer</summary>
+
+The training error is as low as it can be expected to get, so there is no sign of bias. The gap of 10 points is variance, or a difference between the two sets. New features make the model more flexible and are more likely to widen the gap. Check first that both sets come from the same source. Then try a larger $\lambda$, fewer features or more examples, and draw a learning curve before paying for the examples.
+
+</details>
+
+**2.** Someone chooses $\lambda$ by taking the value that gives the smallest $J_{train}$. Which value will always win?
+
+<details>
+<summary>Answer</summary>
+
+The smallest one on the list. With $\lambda=0$ the training procedure minimizes exactly $J_{train}$, so no other $\theta$ can beat it. The table shows the training error rising steadily with $\lambda$. The training set cannot tell you how much freedom to take away.
+
+</details>
+
+**3.** You compare 100 classifiers on 21 validation examples. Unknown to you, all of them just toss a fair coin. What accuracy do you expect from the best one, and what will it do on the test set?
+
+<details>
+<summary>Answer</summary>
+
+The number of correct answers of one classifier follows a binomial distribution with mean $10.5$. The probability that all 100 stay at or below $k$ is the hundredth power of the probability that one does. Summing this up gives an expected maximum of $16.1$ correct answers, or 77 percent. On the test set the winner is back at 50 percent on average. This is why the validation error of a chosen model must not be reported as its quality, and why the effect is worst with many candidates and a small validation set.
+
+</details>
+
+**4.** In the hand example, what is the expected squared error of the line at $x=0$ if the noise has variance 100 instead of 1? Is the quadratic still the better choice?
+
+<details>
+<summary>Answer</summary>
+
+For the line it is $100+4+100/5=124$. The quadratic has no bias, but its variance is $100\cdot17/35=48.6$, so its error is $148.6$. The line wins, although it has the wrong shape. The right flexibility depends on the noise and on the amount of data, and not only on the truth we want to describe.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+These notes follow Andrew Ng's course [Machine Learning](https://www.coursera.org/learn/machine-learning), offered by Stanford University on Coursera. The data are those of programming exercise 5, which is [solved in this repository](https://github.com/djeada/Stanford-Machine-Learning/blob/main/src/exercise_5/src/main.ipynb). Double descent is described in M. Belkin, D. Hsu, S. Ma and S. Mandal, "Reconciling modern machine-learning practice and the classical bias–variance trade-off", *Proceedings of the National Academy of Sciences* 116, 2019.

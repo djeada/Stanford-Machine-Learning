@@ -1,110 +1,61 @@
-""""
-The goal of this module is to implement all readers and parser
-needed to import the data for the Task 2 from the coding homeworks
-in the Machine Learning course on coursera.com.
-"""
+"""Reading the data of exercise 2 and building polynomial features."""
 
-from typing import Tuple
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
-from pathlib import Path
-from dataclasses import dataclass
 
 
 def read_data(path: Path) -> np.ndarray:
-    """
-    Reads the data from a CSV file and returns the data as a numpy array.
-
-    :param path: The path to the CSV file.
-    :return: The data as a numpy array.
-    """
-
-    data = np.loadtxt(str(path), delimiter=",", unpack=True)
-    return data.T
+    """Read a comma-separated file into a matrix with one example per row."""
+    return np.loadtxt(path, delimiter=",", ndmin=2)
 
 
 def split_input_output(
-    data: np.ndarray, input_columns: Tuple[int, ...], output_columns: Tuple[int, ...]
-) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Splits the data into input and output arrays.
-
-    :param data: The data to split.
-    :param input_columns: The columns to use as input.
-    :param output_columns: The columns to use as output.
-    :return: A tuple containing the input and output arrays.
-    """
-
+    data: np.ndarray, input_columns: tuple[int, ...], output_columns: tuple[int, ...]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Split the columns into inputs and outputs; a single column becomes a flat vector."""
     x = data[:, input_columns]
     y = data[:, output_columns]
-
-    # flatten if only one column is used for input or output
     if len(input_columns) == 1:
-        x = x.flatten()
+        x = x.ravel()
     if len(output_columns) == 1:
-        y = y.flatten()
-
+        y = y.ravel()
     return x, y
 
 
 def include_intercept(x: np.ndarray) -> np.ndarray:
-    """
-    Prepends a column of ones to the input array.
-
-    :param x: The input array.
-    :return: The input array with a column of ones prepended.
-    """
-
+    """Put a column of ones in front of the features, the partner of theta_0."""
     if x.ndim == 1:
         x = x[:, np.newaxis]
-
-    return np.insert(x, 0, 1, axis=1)
+    return np.column_stack([np.ones(len(x)), x])
 
 
 @dataclass
 class Data:
+    """The examples of the two classes, kept apart for plotting."""
+
     positive: np.ndarray
     negative: np.ndarray
 
     @classmethod
     def from_data(cls, x: np.ndarray, y: np.ndarray) -> "Data":
-        """
-        Creates a Data object from the input and output arrays.
-
-        :param x: The input array.
-        :param y: The output array.
-        :return: A Data object.
-        """
-
-        positive = x[y == 1]
-        negative = x[y == 0]
-
-        return cls(positive, negative)
+        return cls(positive=x[y == 1], negative=x[y == 0])
 
 
 class FeatureMapper:
-    """
-    Maps the features of the input array to polynomial features.
+    """All products x1^a * x2^b with a + b <= ``n_degrees``, including the constant 1.
+
+    For degree 6 these are 28 columns, in the order 1, x1, x2, x1^2, x1 x2, x2^2, ...
     """
 
     def __init__(self, n_degrees: int = 6):
         self.n_degrees = n_degrees
 
     def map(self, x1_col: np.ndarray, x2_col: np.ndarray) -> np.ndarray:
-        """
-        Maps the features of the input array to polynomial features.
-
-        :param x1_col: The first feature column.
-        :param x2_col: The second feature column.
-        :return: The mapped features.
-        """
-
-        result = np.ones((x1_col.shape[0], 1))
-
-        for i in range(self.n_degrees):
-            for j in range(i + 2):
-                a = x1_col ** (i - j + 1)
-                b = x2_col ** j
-                result = np.hstack((result, (a * b).reshape(a.shape[0], 1)))
-
-        return result
+        columns = [
+            x1_col ** (degree - b) * x2_col**b
+            for degree in range(self.n_degrees + 1)
+            for b in range(degree + 1)
+        ]
+        return np.column_stack(columns)

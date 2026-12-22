@@ -1,30 +1,41 @@
 import numpy as np
 from scipy.stats import multivariate_normal
-from sklearn.metrics import f1_score
-from sklearn.mixture import GaussianMixture
-training = np.array([[0.5, 1.2], [0.6, 1.4], [0.8, 1.3], [0.7, 1.5], [0.9, 1.7], [0.6, 1.3]])
-mean = training.mean(axis=0)
-centered = training - mean
-covariance = centered.T @ centered / len(training)
 
-def log_density(X):
-    delta = np.atleast_2d(X) - mean
-    solved = np.linalg.solve(covariance, delta.T).T
-    sign, logdet = np.linalg.slogdet(covariance)
-    assert sign > 0
-    return -0.5 * (len(mean) * np.log(2 * np.pi) + logdet + np.sum(delta * solved, axis=1))
-validation = np.array([[0.7, 1.4], [0.6, 1.3], [1.5, 0.4], [1.7, 0.3]])
-truth = np.array([0, 0, 1, 1])
-manual = log_density(validation)
-np.testing.assert_allclose(manual, multivariate_normal.logpdf(validation, mean=mean, cov=covariance))
-library = GaussianMixture(n_components=1, covariance_type='full', reg_covar=0.0, random_state=0, tol=1e-10).fit(training)
-np.testing.assert_allclose(manual, library.score_samples(validation), atol=1e-09)
-anomaly_score = -manual
-candidates = np.r_[np.nextafter(anomaly_score.min(), -np.inf), np.unique(anomaly_score)]
-threshold = max(candidates, key=lambda t: f1_score(truth, anomaly_score > t))
-np.testing.assert_array_equal(anomaly_score > threshold, truth)
-scaled_log = multivariate_normal.logpdf(validation * 100, mean=mean * 100, cov=covariance * 10000)
-np.testing.assert_allclose(scaled_log, manual - 2 * np.log(100))
-print('Gaussian mean:', np.round(mean, 8), 'MLE covariance:\n', np.round(covariance, 8))
-print('validation log densities:', np.round(manual, 6))
-print('validation-selected negative-log-density threshold:', round(threshold, 6))
+# CPU load and memory use of six healthy machines (made-up numbers).
+healthy = np.array(
+    [[0.5, 1.2], [0.6, 1.4], [0.8, 1.3], [0.7, 1.5], [0.9, 1.7], [0.6, 1.3]]
+)
+mu = healthy.mean(axis=0)
+centered = healthy - mu
+Sigma = centered.T @ centered / len(healthy)  # divide by m, as in the course
+diagonal = np.diag(np.diag(Sigma))  # the simpler model: ignore the covariance
+print("mu =", mu.round(4), "\nSigma =\n", Sigma.round(5))
+
+
+def distance2(x, cov):  # squared distance in units of the spread
+    return (x - mu) @ np.linalg.solve(cov, x - mu)
+
+
+def log_density(x, cov):  # logarithms, because a product of densities underflows
+    log_det = np.linalg.slogdet(cov)[1]
+    return -(len(mu) * np.log(2 * np.pi) + log_det + distance2(x, cov)) / 2
+
+
+machines = {
+    "typical": np.array([0.7, 1.4]),
+    "busy CPU, little memory": np.array([0.85, 1.2]),
+    "far out in both": np.array([1.5, 0.4]),
+}
+print(f"{'machine':24s} {'D2 diagonal':>12s} {'D2 full':>9s} {'log p':>9s}")
+for name, x in machines.items():
+    simple, full = distance2(x, diagonal), distance2(x, Sigma)
+    print(f"{name:24s} {simple:12.2f} {full:9.2f} {log_density(x, Sigma):9.2f}")
+    expected = multivariate_normal.logpdf(x, mu, Sigma)
+    np.testing.assert_allclose(log_density(x, Sigma), expected)
+
+# Flag what lies further out than 99% of a two-dimensional Gaussian would.
+limit = -2 * np.log(0.01)
+odd = machines["busy CPU, little memory"]
+print("limit for D2:", round(limit, 2))
+assert distance2(odd, diagonal) < limit < distance2(odd, Sigma)
+assert all(distance2(x, Sigma) < limit for x in healthy)

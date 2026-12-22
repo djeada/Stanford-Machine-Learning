@@ -1,38 +1,45 @@
 import numpy as np
-from scipy.special import logsumexp
 from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.metrics import f1_score
 from sklearn.naive_bayes import BernoulliNB
-from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
-from sklearn.pipeline import make_pipeline
-texts = ['buy deal', 'buy', 'meeting', 'meeting deal']
-y = np.array([1, 1, 0, 0])
-vocabulary = ['buy', 'deal', 'meeting']
-vectorizer = CountVectorizer(binary=True, vocabulary=vocabulary)
-X = vectorizer.fit_transform(texts).toarray()
-np.testing.assert_array_equal(X, [[1, 1, 0], [1, 0, 0], [0, 0, 1], [0, 1, 1]])
-word_probability = np.array([[(X[y == c, j].sum() + 1) / (sum(y == c) + 2) for j in range(X.shape[1])] for c in [0, 1]])
-new = vectorizer.transform(['buy deal']).toarray()[0]
-log_joint = np.log(0.5) + (new * np.log(word_probability) + (1 - new) * np.log1p(-word_probability)).sum(axis=1)
-manual = np.exp(log_joint - logsumexp(log_joint))
-model = BernoulliNB(alpha=1.0).fit(X, y)
-np.testing.assert_allclose(manual, [0.1, 0.9])
-np.testing.assert_allclose(model.predict_proba(new[None, :])[0], manual)
-pipeline = make_pipeline(CountVectorizer(binary=True), BernoulliNB(alpha=1.0))
-pipeline.fit(texts, y)
-assert 'jackpot' not in pipeline.named_steps['countvectorizer'].vocabulary_
-assert pipeline.predict_proba(['jackpot']).shape == (1, 2)
-truth = np.array([0, 1, 1, 0, 1, 0, 1, 0, 1, 1])
-scores = np.array([0.1, 0.4, 0.35, 0.8, 0.45, 0.05, 0.6, 0.9, 0.75, 0.85])
-print('new-message class probabilities:', manual)
-for threshold in [0.35, 0.5, 0.8]:
-    predicted = scores >= threshold
-    tn, fp, fn, tp = confusion_matrix(truth, predicted, labels=[0, 1]).ravel()
-    precision = tp / (tp + fp) if tp + fp else 0.0
-    recall = tp / (tp + fn) if tp + fn else 0.0
-    f1 = 2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.0
-    np.testing.assert_allclose([precision, recall, f1], [precision_score(truth, predicted, zero_division=0), recall_score(truth, predicted, zero_division=0), f1_score(truth, predicted, zero_division=0)])
-    print('threshold/counts/P/R/F1:', threshold, tuple(map(int, (tn, fp, fn, tp))), np.round([precision, recall, f1], 6))
-candidates = np.unique(scores)
-selected = max(candidates, key=lambda t: f1_score(truth, scores >= t))
-np.testing.assert_allclose(selected, 0.35)
-np.testing.assert_allclose(f1_score(truth, scores >= selected), 6 / 7)
+
+# Part 1: a spam filter small enough to check by hand.
+emails = ["buy deal", "buy", "meeting", "meeting deal"]
+spam = np.array([1, 1, 0, 0])
+vectorizer = CountVectorizer(binary=True, vocabulary=["buy", "deal", "meeting"])
+X = vectorizer.fit_transform(emails).toarray()
+print("feature vectors:\n", X)
+
+# Share of emails in each class that contain a word, with one imaginary email
+# that has it and one that lacks it (Laplace smoothing).
+word_given = np.array(
+    [(X[spam == c].sum(0) + 1) / (sum(spam == c) + 2) for c in (0, 1)]
+)
+new = vectorizer.transform(["buy deal"]).toarray()[0]
+# Present words count with p, absent words with 1 - p; both classes have prior 1/2.
+joint = 0.5 * np.prod(np.where(new == 1, word_given, 1 - word_given), axis=1)
+posterior = joint / joint.sum()
+print(f"P(spam | 'buy deal') = {posterior[1]:.3f}")
+np.testing.assert_allclose(posterior, [0.1, 0.9])
+np.testing.assert_allclose(
+    BernoulliNB().fit(X, spam).predict_proba([new])[0], posterior
+)
+
+# Part 2: ten validation emails, each with its label and its score.
+label = np.array([0, 1, 1, 0, 1, 0, 1, 0, 1, 1])
+score = np.array([0.1, 0.4, 0.35, 0.8, 0.45, 0.05, 0.6, 0.9, 0.75, 0.85])
+print("threshold  TP FP FN  precision  recall     F1")
+for threshold in (0.35, 0.5, 0.8):
+    flagged = score >= threshold
+    tp = np.sum(flagged & (label == 1))
+    fp = np.sum(flagged & (label == 0))
+    fn = np.sum(~flagged & (label == 1))
+    f1 = 2 * tp / (2 * tp + fp + fn)
+    print(f"{threshold:9.2f}  {tp:2d} {fp:2d} {fn:2d}", end="")
+    print(f"  {tp / (tp + fp):9.4f}  {tp / (tp + fn):6.4f} {f1:6.4f}")
+    np.testing.assert_allclose(f1, f1_score(label, flagged))
+
+# Only thresholds equal to a score can change the set of flagged emails.
+best = max(np.unique(score), key=lambda t: f1_score(label, score >= t))
+print("best threshold on these ten:", best)
+assert best == 0.35

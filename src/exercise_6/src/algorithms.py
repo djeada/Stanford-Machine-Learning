@@ -1,198 +1,98 @@
-""""
-The goal of this module is to implement all algorithms and numerical
-methods needed to solve the Task 6 from the coding homeworks in the
-Machine Learning course on coursera.com.
+"""Support vector machines for exercise 6, on top of scikit-learn's SVC.
+
+The labels are 0 and 1. The penalty ``c`` and the width ``sigma`` are the C and
+sigma of the course.
 """
-from typing import List
+
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
 
 import numpy as np
-from sklearn import svm
-from sklearn.model_selection import train_test_split
-from abc import ABC, abstractmethod
+from sklearn.svm import SVC
 
 
-class SvmRegressionBase(ABC):
-    """ "
-    The interface for the SVM regression models.
-    """
-
-    @abstractmethod
-    def fit(self, x: np.ndarray, y: np.ndarray) -> None:
-        """
-        Train the SVM regression model.
-
-        :param x: The input data.
-        :param y: The output data.
-        """
-        pass
-
-    @abstractmethod
-    def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Predict the output of the SVM regression model.
-
-        :param x: The data to predict.
-        """
-        pass
-
-    @abstractmethod
-    def boundary(self, x: np.ndarray) -> np.ndarray:
-        """
-        Computes the boundary of the SVM regression model.
-
-        :param x: The input data.
-        """
-        pass
-
-    @abstractmethod
-    def __str__(self):
-        """
-        String representation of the class.
-        :return: String representation of the class.
-        """
-        pass
+def gaussian_kernel(a: np.ndarray, b: np.ndarray, sigma: float) -> np.ndarray:
+    """The matrix of similarities exp(-|a_i - b_j|^2 / (2 sigma^2)) of all pairs of rows."""
+    a, b = np.atleast_2d(a), np.atleast_2d(b)
+    distance2 = np.sum((a[:, np.newaxis] - b) ** 2, axis=2)
+    return np.exp(-distance2 / (2 * sigma**2))
 
 
-class LinearSvmRegression(SvmRegressionBase):
-    """
-    Support Vector Machine Regression using linear kernel.
-    """
+class SvmClassifier(ABC):
+    """What the linear and the Gaussian SVM share."""
 
-    def __init__(self, c: float = 1.0) -> None:
-        """
-        Initialize the SVM regression model.
-
-        :param c: The regularization parameter.
-        """
+    def __init__(self, c: float = 1.0):
         self.c = c
         self.model = None
 
-    def fit(self, x: np.ndarray, y: np.ndarray) -> None:
-        """
-        Train the SVM regression model.
+    @abstractmethod
+    def _create(self) -> SVC:
+        """The untrained scikit-learn model."""
 
-        :param x: The input data.
-        :param y: The output data.
-        """
-        self.model = svm.SVC(C=self.c, kernel="linear")
-        self.model.fit(x, y.flatten())
+    def fit(self, x: np.ndarray, y: np.ndarray) -> None:
+        self.model = self._create().fit(x, np.ravel(y))
+
+    def score(self, x: np.ndarray) -> np.ndarray:
+        """theta^T x, or its kernel version. The prediction is 1 where it is positive."""
+        return self.model.decision_function(np.atleast_2d(x))
 
     def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Predict the output of the SVM regression model.
+        return self.model.predict(np.atleast_2d(x))
 
-        :param x: The data to predict.
-        """
-        x = np.atleast_2d(x)
-        return self.model.predict(x)
-
-    def boundary(self, x: np.ndarray) -> np.ndarray:
-        """
-        Computes the boundary of the SVM regression model.
-
-        :param x: The input data.
-        """
-        w = self.model.coef_[0]
-        a = -w[0] / w[1]
-        b = -self.model.intercept_[0] / w[1]
-        return a * x + b
-
-    def __str__(self):
-        """
-        String representation of the class.
-        :return: String representation of the class.
-        """
-        w = self.model.coef_[0]
-        a = -w[0] / w[1]
-        b = -self.model.intercept_[0] / w[1]
-        return f"y = {a:.2f} * x + {b:.2f}"
+    def error(self, x: np.ndarray, y: np.ndarray) -> float:
+        """The fraction of wrong predictions."""
+        return float(np.mean(self.predict(x) != np.ravel(y)))
 
 
-class GaussianSvmRegression(SvmRegressionBase):
-    """
-    Support Vector Machine Regression using Gaussian kernel.
-    """
+class LinearSvm(SvmClassifier):
+    """SVM with a straight boundary (a hyperplane in more than two dimensions)."""
 
-    def __init__(self, c: float = 1.0, sigma: float = 0.1) -> None:
-        """
-        Initialize the SVM regression model.
+    def _create(self) -> SVC:
+        return SVC(C=self.c, kernel="linear")
 
-        :param c: The regularization parameter.
-        :param sigma: The sigma of the Gaussian kernel.
-        """
-        self.c = c
+    @property
+    def theta(self) -> np.ndarray:
+        """(theta_0, theta_1, ..., theta_n)"""
+        return np.r_[self.model.intercept_, self.model.coef_[0]]
+
+    @property
+    def street_width(self) -> float:
+        """Distance between the lines with the scores -1 and 1."""
+        return float(2 / np.linalg.norm(self.theta[1:]))
+
+
+class GaussianSvm(SvmClassifier):
+    """SVM with a Gaussian kernel, which can draw curved boundaries."""
+
+    def __init__(self, c: float = 1.0, sigma: float = 0.1):
+        super().__init__(c)
         self.sigma = sigma
-        self.model = None
 
-    def fit(self, x: np.ndarray, y: np.ndarray) -> None:
-        """
-        Train the SVM regression model.
-
-        :param x: The input data.
-        :param y: The output data.
-        """
-        self.model = svm.SVC(C=self.c, kernel="rbf", gamma=1 / (2 * self.sigma ** 2))
-        self.model.fit(x, y.flatten())
-
-    def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Predict the output of the SVM regression model.
-
-        :param x: The data to predict.
-        """
-        x = np.atleast_2d(x)
-        return self.model.predict(x)
-
-    def boundary(self, x: np.ndarray) -> np.ndarray:
-        """
-        Computes the boundary of the SVM regression model.
-
-        :param x: The input data.
-        """
-        x = np.atleast_2d(x)
-        return self.model.decision_function(x)
-
-    def __str__(self):
-        """
-        String representation of the class.
-        :return: String representation of the class.
-        """
-        return f"Gaussian SVM with sigma = {self.sigma}"
+    def _create(self) -> SVC:
+        # scikit-learn writes the kernel as exp(-gamma |a - b|^2)
+        return SVC(C=self.c, kernel="rbf", gamma=1 / (2 * self.sigma**2))
 
 
-class GaussianSvmRegressionCrossValidation:
+def search_c_and_sigma(
+    x: np.ndarray,
+    y: np.ndarray,
+    x_val: np.ndarray,
+    y_val: np.ndarray,
+    possible_c: Sequence[float],
+    possible_sigma: Sequence[float],
+) -> tuple[GaussianSvm, np.ndarray]:
+    """Train every pair on (x, y) and judge it on (x_val, y_val).
+
+    Returns the best model and the table of validation errors, one row for each C
+    and one column for each sigma. The first of several equally good pairs wins.
     """
-    Cross validation for the Gaussian SVM regression model.
-    """
-
-    def __init__(self, possible_c: List[float], possible_sigma: List[float]) -> None:
-        """
-        Initialize the cross validation.
-
-        :param possible_c: The possible values of the regularization parameter.
-        :param possible_sigma: The possible values of the sigma of the Gaussian kernel.
-        """
-        self.possible_c = possible_c
-        self.possible_sigma = possible_sigma
-
-    def fit(self, x: np.ndarray, y: np.ndarray) -> GaussianSvmRegression:
-        """
-        Train the SVM regression model.
-
-        :param x: The input data.
-        :param y: The output data.
-        :return: The best SVM regression model.
-        """
-        # randomly pick 0.2 of the data for validation
-        x_train, x_val, y_train, y_val = train_test_split(x, y, test_size=0.2)
-        best_score = 0
-        best_model = None
-        for c in self.possible_c:
-            for sigma in self.possible_sigma:
-                model = GaussianSvmRegression(c=c, sigma=sigma)
-                model.fit(x_train, y_train.flatten())
-                score = model.model.score(x_val, y_val)
-                if score > best_score:
-                    best_score = score
-                    best_model = model
-        return best_model
+    errors = np.empty((len(possible_c), len(possible_sigma)))
+    best = None
+    for row, c in enumerate(possible_c):
+        for column, sigma in enumerate(possible_sigma):
+            model = GaussianSvm(c, sigma)
+            model.fit(x, y)
+            errors[row, column] = model.error(x_val, y_val)
+            if best is None or errors[row, column] < best[0]:
+                best = errors[row, column], model
+    return best[1], errors

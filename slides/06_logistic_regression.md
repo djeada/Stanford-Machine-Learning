@@ -1,499 +1,267 @@
 # Logistic Regression
 
-Logistic regression is a statistical method used for classification in machine learning. Unlike linear regression, which predicts continuous values, logistic regression models a conditional class probability. A separate decision rule turns that probability into a label, such as spam or non-spam.
+A university has the results of 100 earlier applicants: their scores in two entrance exams, and whether they were admitted. A new applicant scored 45 in the first exam and 85 in the second. Will she get in?
 
-## Classification
-Yields discrete values (e.g., 0 or 1, representing classes).
+The answer we want is not a number on a scale, as the price of a house was. It is yes or no, which we write as $y=1$ or $y=0$. The same kind of question decides whether an email is spam, whether a payment is fraudulent, and whether a tumour is malignant. This is *classification*. Logistic regression answers it in two steps. It first computes a *probability* that $y=1$, and then a separate rule turns the probability into a decision. For our applicant the probability will come out as $0.776$.
 
-Examples:
+## Why not a straight line?
 
-- Email: Spam (1) or Not Spam (0).
-- Online Transaction: Fraudulent (1) or Not Fraudulent (0).
-- Tumor Diagnosis: Malignant (1) or Benign (0).
+We already know how to fit a line to numbers, and 0 and 1 are numbers. So one could fit $h_\theta(x)=\theta^Tx$ to the labels and predict $y=1$ wherever the line is above $0.5$. The left panel below tries this on tumour sizes that we have made up.
 
-## Logistic Regression vs Linear Regression
-Applying linear regression to classification tasks, like cancer diagnosis, may not yield effective results, especially when the data doesn't fit well into a linear model.
+![A line fitted to labels 0 and 1 moves when three large tumours are added, while a sigmoid curve stays where it is](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/06_line_and_sigmoid.svg)
 
-![cancer_classification](https://user-images.githubusercontent.com/37275728/201496614-36ec47d4-437e-4d25-82bf-27289489a5a7.png)
+The dashed line crosses $0.5$ at size $3.52$, a sensible place. Now three more patients arrive with very large tumours, all malignant. They tell us nothing new, since large tumours were already predicted to be malignant. But the line has to come close to these points too, so it tilts, and the crossing moves to $4.17$. The malignant tumour of size 4 is now called benign. The line also predicts $1.22$ at size 16, and that cannot be a probability.
 
-## Hypothesis Representation
+The trouble is the shape. We need a curve that levels off at 0 and at 1, so that a point far out on the correct side has no pull. The right panel shows such a curve. Its crossing stays at $3.56$ with and without the three patients.
 
-- Classifier output should be between 0 and 1 (probability).
-- Hypothesis $h_{\theta}(x) = g(\theta^Tx)$.
-- $g(z)$ is the sigmoid or logistic function:
+## The sigmoid
+
+Keep the weighted sum of the features, but call it a *score*,
 
 $$
-g(z) = \frac{1}{1 + e^{-z}}
+z=\theta^Tx=\theta_0+\theta_1x_1+\cdots+\theta_nx_n,
 $$
 
-Hypothesis Equation:
+where $x_0=1$ as before. Then squeeze it into the interval between 0 and 1 with the *sigmoid* or logistic function $g$:
 
 $$
-h_{\theta}(x) = \frac{1}{1+e^{-\theta^Tx}}
+h_\theta(x)=g(\theta^Tx),\qquad g(z)=\frac{1}{1+e^{-z}} .
 $$
 
-- The output of $h_{\theta}(x)$ is interpreted as the probability of the positive class given the input $x$.
-  $$ h_{\theta}(x) = P(y=1|x\ ;\ \theta) $$
-- **Example**: A fitted value of 0.7 is the model's estimated positive-class probability. Whether predictions near 0.7 correspond to about 70% positives is a calibration question assessed with suitable held-out data.
+A score of 0 gives $g(0)=0.5$. A score of 2 gives $0.881$, and $-2$ gives $0.119$. The two add up to 1, because $g(-z)=1-g(z)$. We read $h_\theta(x)$ as the probability that $y=1$ for an example with features $x$, and $1-h_\theta(x)$ as the probability that $y=0$.
 
-## Sigmoid Function
-Visualizes how $h_{\theta}(x)$ translates a linear combination of inputs into a probability:
-
-![sigmoid](https://user-images.githubusercontent.com/37275728/201496643-38a45685-61a5-4af4-bf24-2acaa22ef1ff.png)
-
-## Decision Boundary in Logistic Regression
-
-The decision boundary in logistic regression is critical for classification tasks. It separates the different classes based on the probability calculated using the sigmoid function.
-
-### Linear Decision Boundary
-
-- **Principle**: Here the rule predicts $y=1$ for probability at least 0.5 and $y=0$ otherwise; a tie at 0.5 is assigned consistently to the positive class.
-- **Hypothesis**: $h_{\theta}(x) = g(\theta^T x)$, where $g$ is the sigmoid function.
-- **Predicting $y = 1$**: Occurs when $\theta^T x \geq 0$.
-- **Predicting $y = 0$**: Under that rule, occurs when $\theta^Tx<0$.
-
-### Example of a Linear Decision Boundary
-
-Hypothesis:
+Why this curve and not another one that rises from 0 to 1? Solve $h=g(z)$ for the score:
 
 $$
-h_{\theta}(x) = g(\theta_0 + \theta_1x_1 + \theta_2x_2)
+z=\log\frac{h}{1-h}.
 $$
 
-Theta Vector:
+The fraction $h/(1-h)$ is the *odds*. A probability of $0.8$ means odds of 4 to 1. So logistic regression assumes that the logarithm of the odds is a linear function of the features. This gives each parameter a meaning: raising $x_j$ by one unit multiplies the odds by $e^{\theta_j}$. For the applicants we shall find $\theta_1=0.206$, so each additional point in the first exam multiplies the odds of admission by $e^{0.206}=1.23$.
+
+It is an assumption, and data can violate it. Whether a predicted $0.7$ really comes true in about 70 of 100 cases is a question about *calibration*, and it has to be checked on data that were not used for fitting.
+
+## The decision boundary
+
+Suppose we predict $y=1$ whenever $h_\theta(x)\geq0.5$. That happens exactly when the score is not negative. The points with $\theta^Tx=0$ form the *decision boundary*.
+
+Take $\theta=(-3,1,1)$. The boundary is $-3+x_1+x_2=0$, the straight line $x_2=3-x_1$. The point $(1,1)$ has the score $-1$ and $h=0.269$, so we predict 0. The point $(3,2)$ has the score $2$ and $h=0.881$, so we predict 1.
+
+The boundary is a line because the score is linear in $x_1$ and $x_2$. If we add squares as features and take
 
 $$
-\theta = \begin{bmatrix}
--3 \\
-1  \\
-1
-\end{bmatrix}
+h_\theta(x)=g(-1+x_1^2+x_2^2),
 $$
 
-Condition for $y = 1$:
+the boundary becomes the circle $x_1^2+x_2^2=1$, with $y=1$ predicted outside. The model is still linear in $\theta$, so nothing about the fitting changes. With more powers one gets almost any shape, and with it the danger of overfitting, which is the subject of the [note on regularization](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/07_regularization.md).
+
+The boundary belongs to $\theta$. The training data are only used to find $\theta$.
+
+## What a wrong probability should cost
+
+To choose $\theta$ we need a cost. Our first candidate is the squared error of linear regression, but there is a more natural one. Ask how probable the observed labels are according to the model. For one example that is $h$ if $y=1$ and $1-h$ if $y=0$. Both cases fit into one expression,
 
 $$
--3 + x_1 + x_2 \geq 0
+h^y(1-h)^{1-y},
 $$
 
-Hence, the decision boundary is a straight line: $x_2 = -x_1 + 3$.
-
-![linear_decision_boundary](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/linear_decision_boundary.png)
-
-Here's the Python implementation:
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-
-# Sigmoid function
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-# Hypothesis function
-def hypothesis(theta, X):
-    return sigmoid(np.dot(X, theta))
-
-# Predict function
-def predict(theta, X):
-    return hypothesis(theta, X) >= 0.5
-
-# Define the theta vector
-theta = np.array([-3, 1, 1])
-
-# Define the range for x1 and compute the corresponding x2 for the decision boundary
-x1_vals = np.linspace(0, 5, 100)
-x2_vals = -x1_vals + 3
-
-# Plotting the decision boundary
-plt.plot(x1_vals, x2_vals, label=r'$x_2 = -x_1 + 3$')
-plt.xlim(0, 5)
-plt.ylim(0, 5)
-plt.xlabel(r'$x_1$')
-plt.ylabel(r'$x_2$')
-plt.title('Linear Decision Boundary')
-plt.legend()
-plt.grid(True)
-plt.show()
-```
-
-### Non-linear Decision Boundaries
-- **Purpose**: To fit more complex, non-linear datasets.
-- **Approach**: Introduce polynomial terms in the hypothesis.
-
-### Example of a Non-linear Decision Boundary
-Hypothesis:
+since one of the exponents is always zero. For independent examples the probabilities multiply. We want the product to be large. Taking the logarithm turns the product into a sum, and a minus sign turns "large" into "small":
 
 $$
-h_{\theta}(x) = g(\theta_0 + \theta_1x_1 + \theta_2x_1^2 + \theta_3x_2^2)
+J(\theta)=-\frac1m\sum_{i=1}^m\Bigl[y^{(i)}\log h_\theta(x^{(i)})+(1-y^{(i)})\log\bigl(1-h_\theta(x^{(i)})\bigr)\Bigr].
 $$
 
-Theta Vector:
+This is the *log loss* or cross-entropy, and minimizing it is called maximum likelihood estimation. If the truth is $y=1$, an example costs $-\log h$: nothing for $h=1$, $0.69$ for $h=0.5$, $4.6$ for $h=0.01$, and without limit as $h$ goes to 0. Being confident and wrong is what the log loss punishes.
+
+![Log loss and squared error for one example, and the cost of four students as a function of the slope](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/06_losses.svg)
+
+The left panel compares it with the squared error, for $y=1$. When the score is very wrong, far to the left, the squared error is flat. Its slope there is almost zero, so gradient descent gets no hint in which direction to go. The log loss keeps falling at a rate of nearly 1 per unit of score.
+
+The right panel shows the consequence for the cost of four examples that we will meet in a moment. With squared error the cost has a small dip and two long plateaus. With log loss it is bowl-shaped, or *convex*: wherever we start, downhill leads to the minimum. The proof comes with the second derivative below.
+
+## The gradient
+
+First we need the slope of the sigmoid. Differentiating $(1+e^{-z})^{-1}$ gives
 
 $$
-\theta = \begin{bmatrix}
--1 \\
-0  \\
-1  \\
-1
-\end{bmatrix}
+g'(z)=\frac{e^{-z}}{(1+e^{-z})^2}=\frac{1}{1+e^{-z}}\cdot\frac{e^{-z}}{1+e^{-z}}=g(z)\bigl(1-g(z)\bigr).
 $$
 
-Condition for $y = 1$:
+It is largest at $z=0$, where it equals $1/4$. Now take the loss of one example, $\ell=-y\log h-(1-y)\log(1-h)$ with $h=g(z)$, and use the chain rule:
 
 $$
-x_1^2 + x_2^2 \geq 1
+\frac{d\ell}{dz}=\left(-\frac yh+\frac{1-y}{1-h}\right)h(1-h)=-y(1-h)+(1-y)h=h-y .
 $$
 
-This forms a circular decision boundary with radius 1 around the origin: $x_1^2 + x_2^2 = 1$.
-
-![non_linear_decision_boundary](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/non_linear_decision_boundary.png)
-
-Here's the Python implementation:
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-
-# Sigmoid function
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-# Hypothesis function for non-linear decision boundary
-def hypothesis(theta, X):
-    # Compute the polynomial terms
-    poly_terms = np.dot(X, theta)
-    return sigmoid(poly_terms)
-
-# Predict function
-def predict(theta, X):
-    return hypothesis(theta, X) >= 0.5
-
-# Define the theta vector
-theta = np.array([-1, 0, 1, 1])
-
-# Generate a grid of values for x1 and x2
-x1_vals = np.linspace(-2, 2, 400)
-x2_vals = np.linspace(-2, 2, 400)
-x1, x2 = np.meshgrid(x1_vals, x2_vals)
-
-# Compute the decision boundary condition
-decision_boundary = theta[0] + theta[1] * x1 + theta[2] * x1**2 + theta[3] * x2**2
-
-# Plot the decision boundary
-plt.contour(x1, x2, decision_boundary, levels=[0], linewidths=2, colors='red')
-plt.xlim(-2, 2)
-plt.ylim(-2, 2)
-plt.xlabel(r'$x_1$')
-plt.ylabel(r'$x_2$')
-plt.title('Non-linear Decision Boundary')
-plt.grid(True)
-plt.gca().set_aspect('equal', adjustable='box')
-plt.show()
-```
-
-## Cost Function for Logistic Regression
-
-Logistic regression uses a different cost function compared to linear regression, tailored to the classification setting.
-
-### Training Set Representation
-Consider a training set of $m$ examples:
-
-$$ \{(x^{(1)}, y^{(1)}), ..., (x^{(m)}, y^{(m)})\} $$
-
-where
+The factor $h(1-h)$ from the sigmoid has cancelled, and only the error is left. This is why log loss and sigmoid belong together. Finally $z=\theta^Tx$ changes with $\theta_j$ at the rate $x_j$, so
 
 $$
-x = \begin{bmatrix}
-    x_0 \\
-    x_1 \\
-    ... \\
-    x_n
-\end{bmatrix}
+\frac{\partial J}{\partial\theta_j}=\frac1m\sum_{i=1}^m\bigl(h_\theta(x^{(i)})-y^{(i)}\bigr)x_j^{(i)},
+\qquad
+\nabla J=\frac1mX^T(h-y).
 $$
 
-with $x_0 = 1$ and $y$ being either 0 or 1.
+It looks exactly like the gradient of linear regression. The difference is hidden in $h$, which now contains the sigmoid. Gradient descent repeats $\theta:=\theta-\alpha\nabla J$, changing all parameters at the same time.
 
-### Linear Regression Cost Function
-In linear regression, the cost function $J(\theta)$ is defined as:
-
-$$ J(\theta) = \frac{1}{2m} \sum_{i=1}^{m}(h_{\theta}(x^{(i)}) - y^{(i)})^2 $$
-
-### Defining Cost for Logistic Regression
-If we apply squared error to the sigmoid prediction, the per-example loss would be:
-
-$$ cost(h_{\theta}(x^{(i)}), y^{(i)}) = \frac{1}{2} (h_{\theta}(x^{(i)}) - y^{(i)})^2 $$
-
-Redefining $J(\theta)$:
-
-$$ J(\theta) = \frac{1}{m} \sum_{i=1}^{m}cost(h_{\theta}(x^{(i)}), y^{(i)}) $$
-
-As a function of the coefficients, squared error composed with a sigmoid is generally nonconvex. The Bernoulli negative log-likelihood below instead gives a convex objective for a fixed linear feature map.
-
-### Logistic Regression Cost Function
-The logistic regression cost function is defined as:
+One more derivative gives the matrix of second derivatives,
 
 $$
-cost(h_{\theta}(x), y) = \begin{cases}
-    -\log(h_{\theta}(x))     & \text{if } y=1 \\
-    -\log(1 - h_{\theta}(x)) & \text{if } y=0
-\end{cases}
+H=\frac1mX^TDX,
 $$
 
-Then, the overall cost function $J(\theta)$ becomes:
+where $D$ is diagonal with the entries $h^{(i)}(1-h^{(i)})$. For any vector $v$ the number $v^THv$ is an average of terms $h(1-h)(v^Tx)^2$, none of them negative. Therefore the cost curves upward in every direction, and it is convex.
 
-$$J(\theta) = \frac{1}{m} \sum_{i=1}^{m}[-y^{(i)}\log(h_{\theta}(x^{(i)})) - (1-y^{(i)})\log(1 - h_{\theta}(x^{(i)}))]
+## Four students, by hand
+
+Four students studied $-2,-1,1$ and $2$ hours more than the average, and the outcomes were $0,1,0,1$. One student passed with little work and one failed in spite of more, so no threshold on the hours gets all four right.
+
+Start at $\theta=(0,0)$. Every probability is $0.5$ and the cost is $\log2=0.6931$. The errors $h-y$ are $0.5,-0.5,0.5,-0.5$. They add up to zero, so $\partial J/\partial\theta_0=0$. For the slope,
+
+$$
+\frac{\partial J}{\partial\theta_1}=\frac{(0.5)(-2)+(-0.5)(-1)+(0.5)(1)+(-0.5)(2)}{4}=-\frac14 .
 $$
 
-### Gradient of the Cost Function
-The gradient of $J(\theta)$ for logistic regression is:
+A step with $\alpha=1$ leads to $\theta_1=0.25$, and the cost falls to $0.6500$. There the slope of the cost is $-0.0965$, and we go on. The minimum is at $\theta_1=0.4196$ with $J=0.6420$. The four probabilities are then $0.302,0.397,0.603,0.698$. The model has learned that studying helps, and it is honest about being unsure.
+
+The second derivative gives a shortcut. At the start $h(1-h)=1/4$ everywhere, so
 
 $$
-\frac{\partial}{\partial \theta_j} J(\theta) = \frac{1}{m} \sum_{i=1}^{m} (h_{\theta}(x^{(i)}) - y^{(i)})x_j^{(i)}
+\frac{\partial^2J}{\partial\theta_1^2}=\frac14\cdot\frac{4+1+1+4}{4}=0.625 .
 $$
 
-Note: While this gradient looks identical to that of linear regression, the formulae differ due to the different definitions of $h_{\theta}(x)$ in linear and logistic regression.
+Dividing the slope of the cost by its curvature suggests the step $0.25/0.625=0.4$, which nearly hits the minimum at once. This is *Newton's method*. Library solvers such as BFGS or L-BFGS build up an estimate of the curvature on the way, and they need no learning rate.
 
-Here's the Python implementation:
-
-```python
-import numpy as np
-
-# Sigmoid function
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-# Hypothesis function
-def hypothesis(theta, X):
-    return sigmoid(np.dot(X, theta))
-
-# Cost function for logistic regression
-def compute_cost(theta, X, y):
-    m = len(y)
-    h = hypothesis(theta, X)
-    z = X @ theta
-    cost = np.mean(np.logaddexp(0.0, z) - y * z)
-    return cost
-
-# Gradient of the cost function
-def compute_gradient(theta, X, y):
-    m = len(y)
-    h = hypothesis(theta, X)
-    gradient = (1 / m) * np.dot(X.T, (h - y))
-    return gradient
-
-# Example usage
-if __name__ == "__main__":
-    # Sample data (X should include the intercept term)
-    X = np.array([[1, 0.5, 1.5],
-                  [1, 1.5, 0.5],
-                  [1, 3, 3.5],
-                  [1, 2, 2.5]])
-    y = np.array([0, 0, 1, 1])
-
-    # Initial theta
-    theta = np.array([0, 0, 0])
-
-    # Compute cost and gradient
-    cost = compute_cost(theta, X, y)
-    gradient = compute_gradient(theta, X, y)
-
-    print("Cost:", cost)
-    print("Gradient:", gradient)
-```
-
-In the example usage, we define a small sample dataset with features $X$ and labels $y$, initialize the theta vector, and compute both the cost and the gradient. The computed cost and gradient are printed out for inspection.
-
-## Multiclass Classification Problems
-
-Logistic regression can be extended to handle multiclass classification problems through the "one-vs-all" (or "one-vs-rest") method.
-
-### One-vs-All Approach
-The one-vs-all strategy involves training multiple binary classifiers, each focused on distinguishing one class from all other classes.
-
-### Visualization of Multiclass Classification
-Consider a dataset with three classes: triangles, crosses, and squares.
-
-![multiclass_classification](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/multiclass_classification.png)
-
-### Implementing One-vs-All
-The process involves splitting the training set into separate binary classification problems:
-
-1. **Triangle vs Others**: Train a classifier $h_{\theta}^{(1)}(x)$ to distinguish triangles (1) from crosses and squares (0).
-2. **Crosses vs Others**: Train another classifier $h_{\theta}^{(2)}(x)$ to distinguish crosses (1) from triangles and squares (0).
-3. **Squares vs Others**: Lastly, train a classifier $h_{\theta}^{(3)}(x)$ to distinguish squares (1) from crosses and triangles (0).
-
-![one_vs_all](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/one_vs_all.png)
-
-To implement the One-vs-All (OvA) approach for multi-class classification, we need to train separate binary classifiers for each class, treating each class as the positive class and all others as the negative class. Here is the step-by-step implementation:
+The script below does this example, and compares the result with scikit-learn.
 
 ```python
 import numpy as np
 from scipy.optimize import minimize
-
-# Sigmoid function
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-# Hypothesis function
-def hypothesis(theta, X):
-    return sigmoid(np.dot(X, theta))
-
-# Cost function for logistic regression
-def compute_cost(theta, X, y):
-    m = len(y)
-    h = hypothesis(theta, X)
-    z = X @ theta
-    cost = np.mean(np.logaddexp(0.0, z) - y * z)
-    return cost
-
-# Gradient of the cost function
-def compute_gradient(theta, X, y):
-    m = len(y)
-    h = hypothesis(theta, X)
-    gradient = (1 / m) * np.dot(X.T, (h - y))
-    return gradient
-
-# One-vs-All training function
-def one_vs_all(X, y, num_labels, lambda_=0.1):
-    m, n = X.shape
-    all_theta = np.zeros((num_labels, n + 1))
-
-    # Add intercept term to X
-    X = np.hstack((np.ones((m, 1)), X))
-
-    # Train each classifier
-    for c in range(num_labels):
-        initial_theta = np.zeros(n + 1)
-        options = {'maxiter': 500}
-        target = (y == c).astype(int)
-        def objective(theta):
-            return compute_cost(theta, X, target) + lambda_ * np.sum(theta[1:]**2)/(2*m)
-        def gradient(theta):
-            penalty = theta.copy()
-            penalty[0] = 0.0
-            return compute_gradient(theta, X, target) + lambda_*penalty/m
-        result = minimize(objective, initial_theta, method='L-BFGS-B', jac=gradient, options=options)
-        if not result.success:
-            raise RuntimeError(result.message)
-        all_theta[c] = result.x
-
-    return all_theta
-
-# Prediction function for One-vs-All
-def predict_one_vs_all(all_theta, X):
-    m = X.shape[0]
-    X = np.hstack((np.ones((m, 1)), X))
-    predictions = hypothesis(all_theta.T, X)
-    return np.argmax(predictions, axis=1)
-
-# Example usage
-if __name__ == "__main__":
-    # Sample data (X should include the intercept term)
-    X = np.array([[0.5, 1.5],
-                  [1.5, 0.5],
-                  [3, 3.5],
-                  [2, 2.5],
-                  [1, 1],
-                  [3.5, 4],
-                  [2.5, 3],
-                  [1, 0.5]])
-    y = np.array([0, 0, 1, 1, 2, 2, 1, 0])  # 0: Triangle, 1: Cross, 2: Square
-
-    # Train One-vs-All classifiers
-    num_labels = 3
-    all_theta = one_vs_all(X, y, num_labels)
-
-    # Make predictions
-    predictions = predict_one_vs_all(all_theta, X)
-    print("Predictions:", predictions)
-    print("Actual labels:", y)
-```
-
-1. We define a small sample dataset with features $X$ and labels $y$.
-2. The `one_vs_all` function trains the classifiers.
-3. The `predict_one_vs_all` function makes predictions on the dataset.
-
-### Classification Decision
-
-- When classifying a new example, compute the probability that it belongs to each class using the respective classifiers.
-- The largest one-vs-rest score determines the predicted class. Separate sigmoid probabilities need not sum to one; multinomial softmax is a different joint probability model.
-
-## Derive the Loss from a Bernoulli Model
-
-For binary target y and model probability $p=\sigma(z)$, the likelihood is $p^y(1-p)^{1-y}$. Taking a negative logarithm gives $-y\log p-(1-y)\log(1-p)$. Substituting $p=e^z/(1+e^z)$ simplifies it to
-
-$$
-\ell(z,y)=\log(1+e^z)-yz.
-$$
-
-The derivative with respect to z is $\sigma(z)-y$. The chain rule with $z=x^\top\theta$ produces $(p-y)x$. This cancellation is specific to sigmoid activation combined with Bernoulli cross-entropy; multiplying by another sigmoid derivative would give the wrong gradient for this loss.
-
-The Hessian of average loss is $X^\top D X/m$, with diagonal $D_{ii}=p_i(1-p_i)\geq0$. It is positive semidefinite, explaining convexity. A finite unregularized optimum is a separate question: completely separable data can keep reducing their loss as coefficient magnitudes grow without bound.
-
-## Worked Calculation and an Independent Fit
-
-Use inputs $-2,-1,1,2$ with labels $0,1,0,1$. They cannot be separated by a one-dimensional threshold. At zero intercept and slope, every probability is one half, average loss is $\log2$, and the intercept derivative is zero. The slope derivative is
-
-$$
-\frac14\{(-2)(0.5)+(-1)(-0.5)+(1)(0.5)+(2)(-0.5)\}
-=-\frac14.
-$$
-
-The fitted intercept is approximately zero by symmetry, the slope approximately 0.419618, and minimized average loss about 0.641953. These are probability estimates for a small constructed dataset, rather than perfect label predictions.
-
-```python
-import numpy as np
-from scipy.optimize import minimize
-from scipy.special import expit
+from scipy.special import expit  # the sigmoid 1 / (1 + exp(-z)), safe for large |z|
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import log_loss
-x = np.array([-2.0, -1.0, 1.0, 2.0])
-y = np.array([0.0, 1.0, 0.0, 1.0])
-X = np.column_stack([np.ones(4), x])
 
-def objective(theta):
+# Four students: hours of study compared with the average, and whether they passed.
+hours = np.array([-2.0, -1.0, 1.0, 2.0])
+y = np.array([0.0, 1.0, 0.0, 1.0])
+X = np.column_stack([np.ones(4), hours])
+
+
+def cost(theta):
     z = X @ theta
-    return np.mean(np.logaddexp(0.0, z) - y * z)
+    return np.mean(np.logaddexp(0.0, z) - y * z)  # log(1 + e^z) - y z
+
 
 def gradient(theta):
     return X.T @ (expit(X @ theta) - y) / len(y)
-theta0 = np.zeros(2)
-np.testing.assert_allclose(objective(theta0), np.log(2.0))
-np.testing.assert_allclose(gradient(theta0), [0.0, -0.25])
-epsilon = 1e-05
-numerical = np.array([(objective(theta0 + epsilon * e) - objective(theta0 - epsilon * e)) / (2 * epsilon) for e in np.eye(2)])
-np.testing.assert_allclose(gradient(theta0), numerical, atol=1e-09)
-result = minimize(objective, theta0, jac=gradient, method='BFGS', options={'gtol': 1e-10})
-library = LogisticRegression(C=100000000.0, solver='lbfgs', tol=1e-12, max_iter=2000).fit(x[:, None], y)
-probability = expit(X @ result.x)
-np.testing.assert_allclose(probability, library.predict_proba(x[:, None])[:, 1], atol=1e-06)
-np.testing.assert_allclose(objective(result.x), log_loss(y, probability))
-assert np.linalg.norm(gradient(result.x)) < 1e-07
-extreme_z = np.array([-1000.0, 1000.0])
-assert np.isfinite(np.logaddexp(0.0, extreme_z)).all()
-print('initial gradient:', gradient(theta0))
-print('fitted coefficients:', np.round(result.x, 8), 'loss:', round(result.fun, 8))
+
+
+theta = np.zeros(2)
+np.testing.assert_allclose(cost(theta), np.log(2))
+np.testing.assert_allclose(gradient(theta), [0.0, -0.25])
+print(f"at theta = (0, 0): J = {cost(theta):.4f}, gradient = {gradient(theta)}")
+
+theta = theta - 1.0 * gradient(theta)
+print(f"after one step, alpha = 1: theta = {theta}, J = {cost(theta):.4f}")
+
+best = minimize(cost, theta, jac=gradient, method="BFGS", options={"gtol": 1e-9})
+print(f"minimum: slope = {best.x[1]:.4f}, J = {best.fun:.4f}")
+for h, p in zip(hours, expit(X @ best.x)):
+    print(f"  {h:+.0f} h: probability of passing {p:.3f}")
+
+# scikit-learn penalizes large slopes by default. A huge C switches that off.
+library = LogisticRegression(C=1e8, tol=1e-10).fit(hours[:, None], y)
+np.testing.assert_allclose(library.coef_[0, 0], best.x[1], atol=1e-4)
+np.testing.assert_allclose(library.intercept_[0], best.x[0], atol=1e-4)
 ```
 
-The finite differences check the analytic gradient. A separate optimizer fits that implemented loss. Scikit-learn uses a very large C, making its L2 penalty negligible for this finite, nonseparable example; probabilities are compared within a tolerance. The metric implementation supplies an additional check of the loss value.
+The cost is not computed literally. For a score above about 37, $h$ is rounded to exactly 1, and $\log(1-h)$ fails. Substituting $h=e^z/(1+e^z)$ turns the loss into $\log(1+e^z)-yz$, and NumPy's `logaddexp` evaluates that safely for any score.
 
-For extreme logits, computing a sigmoid followed by logarithms can produce rounded probabilities of zero or one. NumPy's logaddexp evaluates $\log(1+e^z)$ without directly overflowing $e^z$. A confidently correct logit near a thousand can then have finite near-zero loss, while a confidently wrong logit has large finite loss.
+## The 100 applicants
 
-## A Threshold Encodes a Decision
-
-With threshold t, the positive-class rule becomes $z\geq\log(t/(1-t))$. At $t=0.5$ the cutoff is zero; at $t=0.8$ it is $\log4\approx1.3863$. Changing the threshold changes the decision without refitting the probability model.
-
-If a false positive costs $c_{\mathrm{FP}}$ and a false negative costs $c_{\mathrm{FN}}$, calibrated probabilities minimize conditional expected cost by predicting positive when
+These data come with [exercise 2](https://github.com/djeada/Stanford-Machine-Learning/tree/main/src/exercise_2) of the course. The minimum of the cost is $J=0.2035$ at
 
 $$
-c_{\mathrm{FP}}(1-p)\leq c_{\mathrm{FN}}p,
-\qquad
-p\geq\frac{c_{\mathrm{FP}}}{c_{\mathrm{FP}}+c_{\mathrm{FN}}}.
+\theta=(-25.161,\ 0.2062,\ 0.2015).
 $$
 
-The calculation requires the relevant costs and probabilities for the deployment population. A validation-selected threshold must be fixed before final test assessment. Good ranking, accurate probabilities, and a useful binary decision are related but distinct questions.
+![The applicants with lines of equal probability, and the progress of gradient descent on raw and standardized scores](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/06_exams.svg)
+
+For the applicant with 45 and 85 the score is $-25.161+0.2062\cdot45+0.2015\cdot85=1.24$, and $g(1.24)=0.776$. The lines $h=0.1$ and $h=0.9$ are parallel to the boundary and show how quickly the model makes up its mind. Of the 100 applicants, 89 are on the correct side. They are the data used for fitting, so expect a little less for new ones.
+
+The right panel is a warning about scaling. On the raw scores, which lie between 30 and 100, $\alpha=0.001$ is about as large as gradient descent tolerates. After 10 000 steps the cost is still $0.585$. If each score is first standardized by subtracting its mean and dividing by its standard deviation, $\alpha=1$ works, and 400 steps reach $0.2036$. Newton's method needs 7 steps on the raw scores.
+
+## A probability is not yet a decision
+
+The threshold $0.5$ is a habit, not a law. Suppose a false alarm costs $c_{FP}$ and a missed case costs $c_{FN}$. If the probability of $y=1$ is $h$, then predicting 1 costs $c_{FP}(1-h)$ on average, and predicting 0 costs $c_{FN}h$. Predicting 1 is the cheaper choice when
+
+$$
+h\geq\frac{c_{FP}}{c_{FP}+c_{FN}} .
+$$
+
+With equal costs this is $0.5$. If a miss is four times as bad as a false alarm, it is $0.2$. On the applicants the counts are
+
+| threshold | false alarms | misses | cost if a miss counts 4 |
+| --: | --: | --: | --: |
+| $0.2$ | $8$ | $0$ | $8$ |
+| $0.5$ | $6$ | $5$ | $26$ |
+| $0.8$ | $3$ | $11$ | $47$ |
+
+Moving the threshold to $t$ just shifts the boundary to the scores $z=\log(t/(1-t))$, for example $1.386$ for $t=0.8$. The model need not be fitted again. The formula relies on calibrated probabilities. If you choose the threshold by trying several, do it on validation data and not on the final test set. How to judge a classifier when one class is rare is discussed in the [note on system design](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/11_machine_learning_system_design.md).
+
+## More than two classes
+
+An iris can be a *setosa*, a *versicolor* or a *virginica*. The *one-vs-all* method (scikit-learn says one-vs-rest) trains one classifier per class. Classifier $k$ treats class $k$ as $y=1$ and everything else as $y=0$. A new flower is given to the class whose classifier reports the largest $h_\theta^{(k)}(x)$.
+
+![Three one-against-the-rest boundaries on iris petals, and the regions where each score is the largest](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/06_one_vs_all.svg)
+
+The picture uses the petals of 150 flowers, with a mild penalty ($\lambda=1$) on the parameters. It holds a surprise. *Versicolor* lies between the other two, and no straight line separates it from the rest. Its own classifier is right for only 90 of the 150 flowers, fewer than the 100 it would get by always saying no. Yet the three together classify 145 correctly. The scores need not be good answers to three separate questions. It is enough that the right one is the largest.
+
+For the same reason the three outputs should not be read as probabilities of the three classes. They need not add up to 1. *Softmax regression* fits all classes jointly and does give probabilities with sum 1. It is what current versions of scikit-learn use for several classes, and it appears again in the [note on neural networks](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/08_neural_networks_representation.md).
+
+## Where it stops working
+
+If a line separates the classes perfectly, there is no best $\theta$. Give the four students the outcomes $0,0,1,1$. With $\theta_1=1$ the cost is $0.220$, with $5$ it is $0.0034$, with $10$ it is $0.00002$. A steeper curve is always better, and the parameters grow until the optimizer gives up. The cure is a small penalty on large parameters.
+
+This is also why libraries add one without being asked. The `LogisticRegression` of scikit-learn has the default `C=1.0`, which corresponds to our $\lambda=1/C=1$. For an unpenalized fit $C$ has to be very large, as in the script. The parameter $C$ is deprecated from version 1.10 on in favour of $\alpha=1/C$; this repository uses version 1.8.
+
+And logistic regression sees only the features it is given. If the classes are arranged like the corners of a square, with equal labels on the diagonals, no line will do. One then needs new features or a model that learns them.
+
+## Questions
+
+**1.** An applicant has 60 points in both exams. What is the probability of admission, and how many points in the second exam would raise it to $0.9$?
+
+<details>
+<summary>Answer</summary>
+
+The score is $-25.161+0.2062\cdot60+0.2015\cdot60=-0.70$, and $g(-0.70)=0.332$. For $h=0.9$ the odds are 9, so the score must be $\log9=2.197$. The second exam then has to contribute $2.197+25.161-12.374=14.98$, which is $14.98/0.2015=74.4$ points.
+
+</details>
+
+**2.** Somebody multiplies the fitted $\theta$ for the applicants by 10. What happens to the decision boundary, to the 89 correct answers, and to the cost?
+
+<details>
+<summary>Answer</summary>
+
+The boundary $\theta^Tx=0$ and the 89 correct answers stay the same. But all probabilities move towards 0 or 1, and the 11 wrong answers become confident wrong answers. The cost rises from $0.2035$ to $1.03$, worse than the $0.693$ of a coin toss. Accuracy cannot see the difference, the log loss can.
+
+</details>
+
+**3.** Exam scores are reported out of 10 instead of out of 100. How do the fitted parameters and probabilities change? Is the answer still the same with a penalty on $\theta$?
+
+<details>
+<summary>Answer</summary>
+
+The features shrink by a factor of 10, so $\theta_1$ and $\theta_2$ grow by 10 and every score $z$ is unchanged. The probabilities are the same. With a penalty the larger parameters become expensive, and the fit does change. Scale the features before you penalize.
+
+</details>
+
+**4.** For one example with $y=0$ the score is $z=5$. Compute the derivative of the loss with respect to $z$ for the log loss and for the squared error $\frac12(h-y)^2$. Which one learns faster from this mistake?
+
+<details>
+<summary>Answer</summary>
+
+Here $h=g(5)=0.9933$. The log loss gives $h-y=0.9933$. The squared error gives $(h-y)h(1-h)=0.0066$, which is 150 times smaller. The model is badly wrong, and only the log loss reacts to it.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+The outline follows the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford and Coursera. The iris measurements are the data set that comes with scikit-learn.

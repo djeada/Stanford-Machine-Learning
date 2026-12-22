@@ -1,183 +1,80 @@
-""""
-The goal of this module is to implement all algorithms and numerical
-methods needed to solve the Task 2 from the coding homeworks in the
-Machine Learning course on coursera.com.
+"""Logistic regression for exercise 2, without and with a penalty on the parameters.
+
+Both models expect a design matrix ``x`` whose first column holds ones, and
+labels ``y`` that are 0 or 1.
 """
 
 import numpy as np
-from scipy import optimize
+from scipy.optimize import minimize
+from scipy.special import expit
 
 
 class LogisticRegression:
-    """
-    Logistic Regression class.
-    """
+    """Logistic regression, fitted by minimizing the average log loss."""
 
-    def __init__(self, _lambda: int = 0):
-        self._lambda = _lambda
+    def __init__(self):
         self.theta = None
         self.cost_history = []
 
     def hypothesis_function(self, x: np.ndarray) -> np.ndarray:
-        """
-        Logistic hypothesis function.
-
-        Args:
-          x:
-            Input dataset. A matrix with m rows and n columns.
-          theta:
-            The parameters for the regression function. An n+1-element vector.
-
-        Returns:
-          A vector of values calculated using the logistic hypothesis function.
-        """
-
-        def sigmoid(z: np.ndarray) -> np.ndarray:
-            """
-            Sigmoid function implementation. It will apply the sigmoid function
-            to each member of a given vector z.
-
-            Args:
-              z:
-                An n+1-element vector.
-
-            Returns:
-                A vector of sigmoid function values for every element of z.
-            """
-            return 1 / (1 + np.exp(-z))
-
-        return sigmoid(x @ self.theta)
+        """h(x) = g(x theta), the probability of y = 1. ``expit`` is the sigmoid g."""
+        return expit(np.asarray(x) @ self.theta)
 
     def cost(self, x: np.ndarray, y: np.ndarray) -> float:
+        """J(theta) = average of -y log h - (1 - y) log(1 - h).
+
+        With h = g(z) this equals log(1 + e^z) - y z. In that form a very large
+        score does not lead to log(0).
         """
-        Computes the cost of using theta as the parameter for logistic regression.
-        Uses the current value of theta and the data in x and y.
+        z = x @ self.theta
+        return float(np.mean(np.logaddexp(0, z) - y * z))
 
-        :param x: Input dataset. A matrix with m rows and n columns.
-        :param y: The values corresponding to the input dataset. An m-element vector.
-        :return: The cost of using theta as the parameter for logistic regression.
-        """
-        m = x.shape[0]
-        hypothesis_output = self.hypothesis_function(x)
-        cost = (
-            -1
-            / m
-            * (
-                y.T @ np.log(hypothesis_output)
-                + (1 - y).T @ np.log(1 - hypothesis_output)
-            )
-        )
-        return cost
+    def gradient(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """The partial derivatives of J: X^T (h - y) / m."""
+        return x.T @ (self.hypothesis_function(x) - y) / len(y)
 
-    def fit(self, x: np.ndarray, y: np.ndarray, _lambda: int = 0) -> None:
-        """
-        Fits the model to the data.
+    def fit(self, x: np.ndarray, y: np.ndarray) -> None:
+        """Minimize the cost with BFGS, which uses the gradient, starting from theta = 0."""
 
-        :param x: Input dataset. A matrix with m rows and n columns.
-        :param y: The values corresponding to the input dataset. An m-element
-        vector.
-        :param _lambda: For regularization, non-zero lambda values are utilized.
-        There is no regularization when lambda is set to 0.
-        """
-        self.theta = np.zeros((x.shape[1], 1))
-        self.cost_history = []
+        def cost_and_gradient(theta):
+            self.theta = theta
+            return self.cost(x, y), self.gradient(x, y)
 
-        def function_to_minimize(theta):
-            self.theta = theta.reshape(-1, 1)
-            cost = self.cost(x, y)
-            self.cost_history.append(cost)
-            return cost
+        def record(theta):
+            self.cost_history.append(cost_and_gradient(theta)[0])
 
-        self.theta = optimize.fmin(
-            function_to_minimize,
-            np.zeros(x.shape[1]),
-            maxiter=400,
-            full_output=True,
-        )[0]
+        start = np.zeros(x.shape[1])
+        self.cost_history = [cost_and_gradient(start)[0]]
+        self.theta = minimize(
+            cost_and_gradient,
+            start,
+            jac=True,
+            method="BFGS",
+            callback=record,
+            options={"maxiter": 5000, "gtol": 1e-6},
+        ).x
 
     def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Using the hypothesis function, make a prediction. The logistic function
-        requires an n+1-element vector and three values to be used as parameters.
-        The three parameters are: 1, score 1, and score 2.
+        """1 where the probability is at least one half, otherwise 0."""
+        return (self.hypothesis_function(x) >= 0.5).astype(int)
 
-        :param x: Input dataset. A matrix with m rows and n columns.
-        :return: The value returned by the hypothesis function.
-        """
-        return self.hypothesis_function(x) >= 0.5
-
-    def boundary(self, x: np.ndarray) -> np.ndarray:
-        """
-        Compute the decision boundary.
-
-        :param x: Input dataset. A matrix with m rows and n columns.
-        :return: The decision boundary.
-        """
-        return (-1 / self.theta[2]) * (self.theta[1] * x + self.theta[0])
-
-    def __str__(self):
-        """
-        String representation of the class.
-
-        :return: String representation of the class.
-        """
-        return (
-            f"{self.theta[0]:.2f} + {self.theta[1]:.2f}x1 + {self.theta[2]:.2f}x2 = 0"
-        )
+    def boundary(self, x1: np.ndarray) -> np.ndarray:
+        """The x2 on the line theta_0 + theta_1 x1 + theta_2 x2 = 0 (two features only)."""
+        return -(self.theta[0] + self.theta[1] * x1) / self.theta[2]
 
 
 class RegularizedLogisticRegression(LogisticRegression):
-    """
-    Regularized Logistic Regression class.
-    """
+    """Logistic regression with the penalty lambda/(2m) * sum of theta_j^2, j >= 1."""
 
-    def __init__(self, _lambda: int = 0):
-        super().__init__(_lambda)
+    def __init__(self, _lambda: float = 0):
+        super().__init__()
+        self._lambda = _lambda
 
     def cost(self, x: np.ndarray, y: np.ndarray) -> float:
-        """
-        Computes the cost of using theta as the parameter for logistic regression.
-        Uses the current value of theta and the data in x and y.
+        penalty = self._lambda / (2 * len(y)) * np.sum(self.theta[1:] ** 2)
+        return super().cost(x, y) + penalty
 
-        :param x: Input dataset. A matrix with m rows and n columns.
-        :param y: The values corresponding to the input dataset. An m-element vector.
-        :return: The cost of using theta as the parameter for logistic regression.
-        """
-        m = x.shape[0]
-        hypothesis_output = self.hypothesis_function(x)
-        cost = (
-            -1
-            / m
-            * (
-                y.T @ np.log(hypothesis_output)
-                + (1 - y).T @ np.log(1 - hypothesis_output)
-            )
-        )
-        cost += self._lambda / (2 * m) * np.sum(self.theta[1:] ** 2)
-        return cost
-
-    def fit(self, x: np.ndarray, y: np.ndarray, _lambda: int = 0) -> None:
-        """
-        Fits the model to the data.
-
-        :param x: Input dataset. A matrix with m rows and n columns.
-        :param y: The values corresponding to the input dataset. An m-element
-        vector.
-        :param _lambda: For regularization, non-zero lambda values are utilized.
-        There is no regularization when lambda is set to 0.
-        """
-        self.theta = np.zeros((x.shape[1], 1))
-        self.cost_history = []
-
-        def function_to_minimize(theta):
-            self.theta = theta.reshape(-1, 1)
-            cost = self.cost(x, y)
-            self.cost_history.append(cost)
-            return cost
-
-        self.theta = optimize.fmin(
-            function_to_minimize,
-            np.zeros(x.shape[1]),
-            maxiter=400,
-            full_output=True,
-        )[0]
+    def gradient(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        gradient = super().gradient(x, y)
+        gradient[1:] += self._lambda / len(y) * self.theta[1:]  # theta_0 goes free
+        return gradient

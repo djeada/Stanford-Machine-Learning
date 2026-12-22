@@ -1,145 +1,111 @@
-""""
-The goal of this module is to implement all the visualization
-tools needed to graph the data and results of the computations
-for the Task 8 from the coding homeworks in the Machine Learning
-course on coursera.com.
-"""
+"""Figures for exercise 8, in the style that the notes use (tools/mlviz.py)."""
 
-import numpy as np
-import matplotlib.pyplot as plt
+import sys
+from collections.abc import Sequence
+from pathlib import Path
 
 import algorithms
+import matplotlib.pyplot as plt
+import numpy as np
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "tools"))
+from mlviz import BLUES, C, use_style
+
+use_style()
 
 
-def scatter(
+def plot_servers(
     x: np.ndarray,
-    y: np.ndarray,
-    title: str = "Training Data",
-    x_label: str = "x",
-    y_label: str = "y",
+    title: str,
+    model: algorithms.GaussianDetector | None = None,
+    levels: Sequence[float] = (1e-20, 1e-14, 1e-8, 1e-4, 1e-2),
+    limits: Sequence[float] = (0, 30, 0, 30),
 ) -> None:
+    """Plot latency against throughput. With a model, add its lines of equal density.
+
+    Once the model has a threshold, the anomalies are marked.
     """
-    Plots the data as a scatter plot.
-    :param x: The x values.
-    :param y: The y values.
-    :param title: The title of the plot.
-    :param x_label: The label of the x axis.
-    :param y_label: The label of the y axis.
-    """
-    plt.figure(figsize=(10, 6))
-    plt.scatter(x, y, marker="x", c="black", s=100)
-    plt.ylabel(y_label)
-    plt.xlabel(x_label)
-    plt.title(title)
+    _, ax = plt.subplots(figsize=(6.4, 5))
+    ax.plot(*x.T, "o", ms=4, color=C.blue, alpha=0.7)
+    if model is not None:
+        left, right, bottom, top = limits
+        grid = np.meshgrid(np.linspace(left, right, 200), np.linspace(bottom, top, 200))
+        density = model.density(np.column_stack([axis.ravel() for axis in grid]))
+        # Contours of the logarithm are smooth where the density spans many powers of ten.
+        log_density = np.log10(density).reshape(grid[0].shape)
+        lines = ax.contour(
+            *grid,
+            log_density,
+            np.log10(levels),
+            colors=C.gray,
+            linewidths=1,
+            linestyles="-",
+        )
+        ax.clabel(lines, fmt=lambda power: f"$10^{{{power:.0f}}}$", fontsize=11)
+        if model.epsilon is not None:
+            odd = x[model.is_anomaly(x)]
+            ax.contour(
+                *grid,
+                log_density,
+                [np.log10(model.epsilon)],
+                colors=C.orange,
+                linestyles="-",
+            )
+            ax.plot(*odd.T, "X", ms=10, color=C.red, label=f"{len(odd)} anomalies")
+            ax.legend(loc="lower left")
+        ax.set(xlim=(left, right), ylim=(bottom, top))
+    ax.set(title=title, xlabel="latency (ms)", ylabel="throughput (Mb/s)")
     plt.show()
 
 
-def plot_gaussian_contours(
-    model: algorithms.GaussianRegression,
-    x: np.ndarray,
-    x_min: float,
-    x_max: float,
-    y_min: float,
-    y_max: float,
-    n: int = 100,
+def plot_densities(
+    density: np.ndarray, y: np.ndarray, thresholds: dict[str, float], title: str
 ) -> None:
-    """
-    Plots the contours of the Gaussian distribution.
+    """Show the density of every labelled example on a logarithmic axis, with thresholds."""
+    _, ax = plt.subplots(figsize=(8.2, 3.4))
+    for row, (label, color, marker) in enumerate(
+        ((0, C.blue, "o"), (1, C.red, "X")),
+    ):
+        shown = density[y == label]
+        ax.plot(shown, np.full(len(shown), row), marker, color=color, alpha=0.6)
+    for (name, epsilon), color in zip(thresholds.items(), (C.gray, C.orange)):
+        ax.axvline(epsilon, color=color, ls="--", label=name)
+    ax.set_xscale("log")
+    ax.set_yticks([0, 1], ["normal", "anomaly"])
+    ax.set(title=title, xlabel="density $p(x)$ (log scale)", ylim=(-0.5, 1.5))
+    ax.legend(loc="upper left", bbox_to_anchor=(1, 1))
+    plt.show()
 
-    :param model: The GaussianRegression model.
-    :param x: The data points.
-    :param x_min: The minimum value of the x axis.
-    :param x_max: The maximum value of the x axis.
-    :param y_min: The minimum value of the y axis.
-    :param y_max: The maximum value of the y axis.
-    :param n: The number of points to use for the grid.
-    """
-    plt.figure(figsize=(10, 6))
 
-    # plot the data
-    plt.scatter(x[:, 0], x[:, 1], marker="x", c="black", s=100)
+def plot_movie_data(
+    y: np.ndarray, r: np.ndarray, movies: int = 300, users: int = 300
+) -> None:
+    """Show the ratings of the first movies and users. White means no rating."""
+    _, ax = plt.subplots(figsize=(6.4, 5))
+    shown = np.where(r, y, np.nan)[:movies, :users]
+    image = ax.imshow(shown, cmap=BLUES, vmin=1, vmax=5, interpolation="nearest")
+    ax.figure.colorbar(image, label="rating", ticks=range(1, 6))
+    ax.set(
+        title=f"The first {movies} films and {users} users",
+        xlabel="user",
+        ylabel="film",
+    )
+    ax.grid(False)
+    plt.show()
 
-    # plot the contours
-    x_range = np.array(np.linspace(x_min, x_max, n))
-    y_range = np.array(np.linspace(y_min, y_max, n))
-    u, v = np.meshgrid(x_range, y_range)
-    grid = np.array(list(zip(u.flatten(), v.flatten())))
 
-    z = model.predict(grid)
-    z = z.reshape(u.shape)
-
-    plt.contour(
-        x_range,
-        y_range,
-        z,
-        np.array([10.0]) ** np.arange(-21, 0, 3.0),
-        cmap=plt.cm.coolwarm,
-        extend="both",
+def plot_prediction_errors(errors: dict[str, float]) -> None:
+    """Bars for the root-mean-square error of several methods (name -> error)."""
+    _, ax = plt.subplots(figsize=(7.2, 0.5 * len(errors) + 1.2))
+    best = min(errors.values())
+    colors = [C.orange if error == best else C.blue for error in errors.values()]
+    bars = ax.barh(list(errors), list(errors.values()), color=colors)
+    ax.bar_label(bars, fmt="%.3f", padding=4)
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    ax.set(
+        title="Error on ratings held out",
+        xlabel="root mean square error (stars)",
+        xlim=(0, 1.3),
     )
     plt.show()
-
-
-def plot_anomalies(
-    model: algorithms.GaussianRegression,
-    x: np.ndarray,
-    x_min: float,
-    x_max: float,
-    y_min: float,
-    y_max: float,
-    n: int = 100,
-) -> None:
-    """
-    Plots the contours of the Gaussian distribution with the anomalies.
-
-    :param model: The GaussianRegression model.
-    :param x: The data points.
-    :param x_min: The minimum value of the x axis.
-    :param x_max: The maximum value of the x axis.
-    :param y_min: The minimum value of the y axis.
-    :param y_max: The maximum value of the y axis.
-    :param n: The number of points to use for the grid.
-    """
-    plt.figure(figsize=(10, 6))
-
-    # plot the data
-    plt.scatter(x[:, 0], x[:, 1], marker="x", c="black", s=100)
-
-    # use model.is_anomaly to find the anomalies
-    anomalies = x[model.is_anomaly(x)]
-    plt.scatter(anomalies[:, 0], anomalies[:, 1], s=200, color="red", marker="x")
-
-    # plot the contours
-    x_range = np.array(np.linspace(x_min, x_max, n))
-    y_range = np.array(np.linspace(y_min, y_max, n))
-    u, v = np.meshgrid(x_range, y_range)
-    grid = np.array(list(zip(u.flatten(), v.flatten())))
-
-    z = model.predict(grid)
-    z = z.reshape(u.shape)
-
-    plt.contour(
-        x_range,
-        y_range,
-        z,
-        np.array([10.0]) ** np.arange(-21, 0, 3.0),
-        cmap=plt.cm.coolwarm,
-        extend="both",
-    )
-
-    plt.show()
-
-
-def plot_movie_data(y: np.ndarray, title: str = "Movie data") -> None:
-    """
-    Plots the movie data.
-
-    :param y: The movie data.
-    :param title: The title of the plot.
-    """
-    plt.figure(figsize=(10, 6))
-    plt.imshow(y, aspect="auto")
-    plt.colorbar()
-    plt.ylabel(f"Movies {y.shape[0]}", fontsize=20)
-    plt.xlabel(f"Users {y.shape[-1]}", fontsize=20)
-    plt.title(title)
-    plt.savefig(title.lower().replace(" ", "_"))

@@ -1,204 +1,252 @@
 # Linear Algebra Review
 
-Linear Algebra forms the backbone of many machine learning algorithms, including linear regression. Understanding matrices and vectors is fundamental in this context.
+You have the sizes of four houses and three competing formulas for the price. That makes twelve predictions. You could write a loop within a loop, or you could write a single multiplication of two tables. The second way is shorter, a computer does it faster, and, more importantly, it lets us think about all houses at once.
 
-## Matrices Overview
+This note collects the parts of linear algebra that the course needs. Two ideas carry most of the weight. A matrix is a table that *acts* on vectors, and fitting a line means dropping a perpendicular onto a plane. If you know the rules of matrix multiplication, skip to the section "The Best Fit Is a Perpendicular".
 
-- **Definition**: Matrices are rectangular arrays of numbers enclosed in square brackets. They are the cornerstone of organizing and manipulating large sets of data.
-- **Notation**: Typically denoted by uppercase letters (e.g., A, B, X, Y).
-- **Dimensions**: Expressed as [Rows x Columns]. The entry in the $i^{th}$ row and $j^{th}$ column of a matrix A is denoted as $A_{(i,j)}$.
+## Matrices and Vectors
 
-![matrix_element](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_element.png)
+A *matrix* is a rectangular table of numbers. Its size is given as rows by columns, in this order. Here is one with four rows and two columns, a $4\times2$ matrix:
 
-## Vectors Overview
+```math
+X=\begin{bmatrix}1&2104\\1&1416\\1&1534\\1&852\end{bmatrix}
+```
 
-- **Definition**: A vector is a special type of matrix with only one column (n x 1 matrix).
-- **Notation**: Usually represented by lowercase letters. The $i^{th}$ element of vector $v$ is denoted as $v_i$.
-- **Usage**: Vectors are used to represent data points or features in machine learning.
+Each row describes one house. The second column holds the sizes in square feet, and the use of the column of ones will soon be clear. The entry in row $i$ and column $j$ is written $X_{ij}$, so $X_{32}=1534$. Mathematicians count from 1. Python counts from 0 and calls the same entry `X[2, 1]`.
 
-### Vector Representation
-A vector can be represented as:
+A *vector* is a matrix with a single column. Matrices usually get capital letters and vectors small ones. A vector with $n$ entries is a point in $n$-dimensional space, or the arrow from the origin to this point, whichever picture helps.
 
-$$
-  y = \begin{bmatrix}
-    x_{1}  \\
-    x_{2}  \\
-    \vdots \\
-    x_{m}
-  \end{bmatrix}
-$$
+Two matrices of the same size are added entry by entry, and a matrix is multiplied by a number by multiplying every entry. Both do what one expects:
 
-where $x_{1}, x_{2}, ..., x_{m}$ are the elements of the vector.
+```math
+\begin{bmatrix}1&0\\2&5\end{bmatrix}+3\begin{bmatrix}4&1\\0&2\end{bmatrix}
+=\begin{bmatrix}13&3\\2&11\end{bmatrix}
+```
 
-## Matrix Manipulation
+## Matrix Times Vector
 
-Understanding matrix manipulation is essential in linear algebra and machine learning for organizing and processing data. Here are some fundamental operations:
+The formula "price $=-40+0.25\cdot$ size" (in thousands of dollars) has two parameters. Put them into a vector $\theta$ and multiply:
 
-### Matrix Addition
-Element-wise addition of two matrices of the same dimension.
+```math
+X\theta=\begin{bmatrix}1&2104\\1&1416\\1&1534\\1&852\end{bmatrix}
+\begin{bmatrix}-40\\0.25\end{bmatrix}
+=\begin{bmatrix}486\\314\\343.5\\173\end{bmatrix}
+```
 
-![matrix_addition](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_addition.png)
+Each row of $X$ is laid along $\theta$, matching entries are multiplied, and the products are added. The first row gives $1\cdot(-40)+2104\cdot0.25=486$. The column of ones is there to pick up the constant. This only works if a row of the matrix is as long as the vector.
 
-**Important**: The matrices must have the same number of rows and columns.
+The same product can be read by columns. The result is $-40$ times the first column of $X$ plus $0.25$ times the second. So $X\theta$ is a *combination of the columns of* $X$, with the entries of $\theta$ as amounts. The row view is good for computing. The column view explains regression, as we will see.
 
-### Multiplication by Scalar
+## Matrix Times Matrix
 
-Multiplying every element of a matrix by a scalar value.
+Now try three formulas at once. Give each its own column of parameters, and multiply $X$ by each column in turn:
 
-![matrix_mult_scalar](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_mult_scalar.png)
+![Four houses times three rules gives twelve prices](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/03_matrix_product.svg)
 
-### Multiplication by Vector
-Multiplying a matrix with a vector.
-
-![matrix_mult_vector](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_mult_vector.png)
-
-**Important**: The number of columns in the matrix must equal the number of elements in the vector.
-
-### Multiplication by Another Matrix
-Combining two matrices.
-
-Procedure:
-
-- Multiply matrix A with each column vector of matrix B.
-- This results in a new matrix where each column is the result of multiplying A with a column of B.
-
-![matrix_mult_matrix](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_mult_matrix.png)
-
-![matrix_mult_column](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_mult_column.png)
-
-**Important**: The number of columns in the first matrix must match the number of rows in the second matrix.
-
-## Matrix Multiplication Properties
-
-Matrix multiplication, a crucial operation in linear algebra, has specific properties that distinguish it from scalar multiplication.
-
-### Lack of Commutativity
-
-I. For real numbers, multiplication is commutative.
-
-$$3 \cdot 5 = 5 \cdot 3$$
-
-II. The commutative property does not hold for matrix multiplication.
-
-$$A \times B \neq B \times A$$
-
-### Associativity
-
-I. Associative property holds for multiplication of real numbers.
-
-$$3 \cdot (5 \cdot 2) = (3 \cdot 5) \cdot 2$$
-
-II. Matrix multiplication is associative.
-
-$$A \times (B \times C) =  (A  \times B) \times C$$
-
-## Identity Matrix
-I. In scalar multiplication, 1 is the identity element.
-
-$$z \cdot 1 = z$$
-
-II. For matrices, the identity matrix $I$ serves as the identity element.
+The entry in row $i$ and column $k$ of a product $AB$ is row $i$ of $A$ times column $k$ of $B$,
 
 $$
-I =
-\begin{bmatrix}
-  1 & 0 & 0 \\
-  0 & 1 & 0 \\
-  0 & 0 & 1
-\end{bmatrix}
+(AB)_{ik}=\sum_jA_{ij}B_{jk}.
 $$
 
-When multiplied by any compatible matrix $A$, it results in $A$ itself.
+The row of $A$ and the column of $B$ must have the same length. An $m\times n$ matrix times an $n\times p$ matrix is an $m\times p$ matrix. The inner sizes have to agree and then disappear. Checking this is the fastest way to find mistakes in a formula.
 
-$$A \times I = A$$
+## Order Matters
 
-## Matrix Inverse
-I. For non-zero real numbers, the multiplicative inverse holds.
+For numbers $3\cdot5=5\cdot3$. For matrices the order is part of the meaning. Often the other product does not even exist, as with the $4\times2$ and $2\times3$ matrices above. But even for square matrices the results usually differ. Take
 
-$$x \cdot \frac{1}{x} = 1$$
+```math
+A=\begin{bmatrix}0&-1\\1&0\end{bmatrix},\qquad
+B=\begin{bmatrix}2&0\\0&1\end{bmatrix},\qquad
+AB=\begin{bmatrix}0&-1\\2&0\end{bmatrix},\qquad
+BA=\begin{bmatrix}0&-2\\1&0\end{bmatrix}.
+```
 
-II. Only square matrices can have an inverse. Not every square matrix has an inverse, analogous to how 0 has no multiplicative inverse in real numbers. Finding matrix inverses involves specific numerical methods.
+As actions on the plane, $A$ turns every arrow by a quarter turn to the left, and $B$ doubles its first coordinate. In $ABv=A(Bv)$ the matrix next to the vector acts first.
 
-![matrix_inverse](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_inverse.png)
+![A flag stretched then turned, and turned then stretched](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/03_order_matters.svg)
 
+Stretching sideways and then turning makes the flag tall. Turning first and then stretching makes it long. Socks and shoes obey the same law.
 
-## Matrix Transpose
-The transpose of a matrix $A$ of size $m \times n$ is another matrix $B$ of size $n \times m$, where the elements are flipped over its diagonal.
+What does survive is the freedom to place brackets: $(AB)C=A(BC)$. The result is the same, but the work may not be. If $A$ and $B$ are $1000\times1000$ and $v$ is a vector, $(AB)v$ takes about a billion multiplications and $A(Bv)$ takes two million. Multiply towards the vector.
 
-$B_{(j,i)} = A_{(i,j)}$.
+## Transpose
 
-![matrix_transpose](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_transpose.png)
+The *transpose* $A^\top$ is the table read sideways: the rows become the columns, so $B=A^\top$ has the entries $B_{ij}=A_{ji}$. An $m\times n$ matrix becomes an $n\times m$ matrix. For two vectors of the same length, $u^\top v=u_1v_1+\cdots+u_nv_n$ is a single number, the *inner product*. It is zero exactly when the arrows are perpendicular, and $v^\top v=\Vert v\Vert^2$ is the squared length.
 
-### Application in Machine Learning
+For a product, $(AB)^\top=B^\top A^\top$. The order is reversed, and the sizes show that it has to be: if $AB$ is $(m\times n)(n\times p)$, then only $(p\times n)(n\times m)$ fits together.
 
-- **Data Representation**: Matrices and vectors are used to represent datasets, where each row can be a data point and columns are the features.
-- **Model Representation**: In linear regression, the hypothesis can be represented as a matrix-vector product, simplifying the computation and representation of multiple features.
-- **Efficiency**: Linear algebra operations, especially when implemented in optimized libraries, provide efficient computation for large datasets.
+The product $X^\top X$ will appear in every note on regression. Its entries are the inner products of the columns of $X$ with each other. It is always square and symmetric, whatever the shape of $X$.
 
-### Example: House Prices
+## Identity and Inverse
 
-Suppose there are multiple hypotheses to predict house prices based on different factors. With a dataset of house sizes, these hypotheses can be applied simultaneously using matrix operations.
+The *identity matrix* $I$ has ones on the diagonal and zeros elsewhere. It plays the part of the number 1: $AI=A$ and $IA=A$. If $A$ is not square, the two identities have different sizes.
 
-For four houses and three different hypotheses:
+The *inverse* of a square matrix $A$ is a matrix $A^{-1}$ that undoes it, $A^{-1}A=AA^{-1}=I$. For the $2\times2$ case there is a formula:
 
-- Convert the data into a $4 \times 2$ matrix by adding an extra column of ones (to account for the bias term in linear regression).
-- Multiply this matrix with a matrix containing the parameters of the hypotheses.
+```math
+\begin{bmatrix}a&b\\c&d\end{bmatrix}^{-1}
+=\frac1{ad-bc}\begin{bmatrix}d&-b\\-c&a\end{bmatrix}
+```
 
-This approach demonstrates how matrix multiplication can streamline the application of multiple hypotheses to a dataset, enhancing efficiency and scalability.
+The number $ad-bc$ is the *determinant*. If it is zero there is no inverse, and the matrix is called *singular*. Zero is the only number without an inverse, but there are many singular matrices besides the zero matrix. A singular matrix flattens some direction to nothing, and what has been flattened cannot be restored.
 
-![matrix_mult_use](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/matrix_mult_use.png)
+As an example, solve $3\theta_0+6\theta_1=5$ and $6\theta_0+14\theta_1=11$. The determinant is $3\cdot14-6\cdot6=6$, and
 
-## Array Shapes Give the Operations Their Meaning
+```math
+\begin{bmatrix}\theta_0\\\theta_1\end{bmatrix}
+=\frac16\begin{bmatrix}14&-6\\-6&3\end{bmatrix}\begin{bmatrix}5\\11\end{bmatrix}
+=\frac16\begin{bmatrix}4\\3\end{bmatrix}
+=\begin{bmatrix}2/3\\1/2\end{bmatrix}.
+```
 
-For m examples and n features, use a design matrix $X\in\mathbb R^{m\times n}$, a coefficient vector $\theta\in\mathbb R^n$, and target vector $y\in\mathbb R^m$. Matrix multiplication $X\theta$ produces one prediction per row. The gradient $X^\top(X\theta-y)$ returns one accumulated derivative per column.
+These two numbers are the best line through the three houses of the [previous note](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/02_linear_regression.md). The next section explains where the equations come from.
 
-In NumPy, the operator @ performs matrix multiplication; the operator * multiplies entries elementwise, with broadcasting where allowed. Neither operation checks whether the array represents the intended statistical object. Subtracting an array of shape $(m,1)$ from one of shape $(m,)$ broadcasts to $(m,m)$, creating pairwise differences rather than m residuals. Keeping both predictions and targets as one-dimensional arrays avoids that mistake in these examples.
+## The Best Fit Is a Perpendicular
 
-An intercept is represented by a column of ones. Transposing swaps rows and columns but does not add or remove that column. For a one-dimensional NumPy array, transposition leaves its shape unchanged; an explicit column requires reshaping. These conventions explain why formulas written with column vectors need deliberate array shapes in code.
+The three houses had the sizes $1,2,3$ and the prices $1,2,2$. A line that passes through all of them would satisfy
 
-## Worked Least Squares as an Orthogonal Projection
+```math
+X\theta=y,\qquad
+X=\begin{bmatrix}1&1\\1&2\\1&3\end{bmatrix},\qquad
+y=\begin{bmatrix}1\\2\\2\end{bmatrix}.
+```
 
-For the three-row matrix and target below, minimizing $\|X\theta-y\|^2$ gives $\theta=(2/3,1/2)$. The residual is $(-1/6,1/3,-1/6)$. Its inner product with the intercept column is zero, and its inner product with the feature column is also zero:
+That is three equations for two unknowns, and they contradict each other. Recall the column view. Whatever $\theta$ we choose, $X\theta$ is a combination of the two columns $(1,1,1)$ and $(1,2,3)$. All such combinations fill a plane in the three-dimensional space with one axis per house. The vector $y$ does not lie in this plane, so it cannot be reached.
+
+The best we can do is to go to the point of the plane that is closest to $y$. The squared distance is $\Vert X\theta-y\Vert^2$, the sum of the squared errors, so this is the same "best" as before.
+
+![The vector y, its projection onto the plane of the columns, and the perpendicular residual](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/03_projection.svg)
+
+The closest point is found by dropping a perpendicular. The *residual* $r=y-X\theta$ must be perpendicular to the plane, and for this it is enough that it is perpendicular to both columns. The inner products of the columns with $r$ are the entries of $X^\top r$, so the condition is $X^\top(y-X\theta)=0$, or
 
 $$
--\frac16+\frac13-\frac16=0,
-\qquad
--\frac16+2\left(\frac13\right)+3\left(-\frac16\right)=0.
+X^\top X\theta=X^\top y.
 $$
 
-This is the normal equation $X^\top(y-X\theta)=0$. The fitted vector is the projection of y onto the column space of X; the residual is perpendicular to that space. It describes a geometric condition on the optimum rather than a requirement to calculate an inverse.
+These are the *normal equations*, "normal" in the old sense of perpendicular. For our houses
+
+```math
+X^\top X=\begin{bmatrix}3&6\\6&14\end{bmatrix},\qquad
+X^\top y=\begin{bmatrix}5\\11\end{bmatrix},
+```
+
+the system we have just solved. With $\theta=(\frac23,\frac12)$ the residual is $(-\frac16,\frac13,-\frac16)$. Test it. Against the ones, $-\frac16+\frac13-\frac16=0$. Against the sizes, $-\frac16+\frac23-\frac12=0$. The first zero says that the errors add up to nothing, the second that they have no linear trend left in them. If there were a trend, the line could still be improved.
+
+## When There Is No Single Answer
+
+Suppose somebody adds the size a second time, as a third column. The table looks richer, but the plane is the same as before, because the new column already lies in it. The number of truly different columns is the *rank*. Here it is 2, although there are 3 columns.
+
+The closest point in the plane is still unique, and so are the predictions. The parameters are not. The slope $\frac12$ can be shared between the two copies as $\frac14+\frac14$, or as $\frac12+0$, or as $10\frac14-9\frac34$. The matrix $X^\top X$ is singular, and no inverse exists. A solver such as `numpy.linalg.lstsq` returns the shortest of all solutions, $(\frac23,\frac14,\frac14)$. That is a convention and says nothing about houses. Collecting more houses does not help as long as the two columns stay equal.
+
+### Nearly Singular
+
+Exact copies are rare. Near copies, such as the size in square feet and the size in rounded square metres, are common, and here the arithmetic works but the answer trembles. Compare two pairs of equations, both with the solution $(1,1)$:
+
+```math
+\begin{aligned}x_1+x_2&=2\\x_1-x_2&=0\end{aligned}
+\qquad\text{and}\qquad
+\begin{aligned}x_1+x_2&=2\\x_1+1.01x_2&=2.01\end{aligned}
+```
+
+Add $0.01$ to the right side of each second equation. The first solution moves to $(1.005,0.995)$. The second jumps to $(0,2)$.
+
+![A small shift moves the crossing of clearly crossing lines a little and of nearly parallel lines a lot](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/03_sensitivity.svg)
+
+Each equation is a line, and the solution is where they cross. Two nearly parallel lines cross somewhere, but the slightest shift moves the crossing far away. The *condition number* measures this. It is the ratio of the largest to the smallest factor by which the matrix stretches a vector. It is 1 for the first matrix and 402 for the second.
+
+Forming $X^\top X$ squares the condition number. For the three houses it rises from $6.8$ to $46$, which is harmless. When columns are nearly dependent it can use up half of the digits of the computer. This is why libraries do not compute $(X^\top X)^{-1}X^\top y$ as it stands. They work on $X$ itself, with a QR or singular value decomposition. Read $A^{-1}b$ in a formula as "the solution of $Ax=b$", and call `solve` or `lstsq` rather than `inv`.
+
+## Shapes in NumPy
 
 ```python
 import numpy as np
+
+# One product prices four houses with three competing rules at once.
+houses = np.column_stack([np.ones(4), [2104, 1416, 1534, 852]])
+rules = np.array([[-40, 200, -150], [0.25, 0.1, 0.4]])
+print("one column per rule ($1000):\n", houses @ rules)
+np.testing.assert_allclose((houses @ rules)[1], [314, 341.6, 416.4])
+
+# Three houses, two parameters: the best fit leaves a perpendicular residual.
 X = np.array([[1.0, 1.0], [1.0, 2.0], [1.0, 3.0]])
 y = np.array([1.0, 2.0, 2.0])
-theta, _, rank, _ = np.linalg.lstsq(X, y, rcond=None)
+theta = np.linalg.solve(X.T @ X, X.T @ y)
 residual = y - X @ theta
-np.testing.assert_allclose(X.T @ residual, 0.0, atol=1e-12)
-assert X.shape == (3, 2) and (X @ theta).shape == (3,) and (rank == 2)
-duplicated = np.column_stack([X, X[:, 1]])
-minimum_norm, _, rank_dup, _ = np.linalg.lstsq(duplicated, y, rcond=None)
-alternative = minimum_norm + np.array([0.0, 10.0, -10.0])
-assert rank_dup == 2 < duplicated.shape[1]
-np.testing.assert_allclose(duplicated @ minimum_norm, duplicated @ alternative)
-np.testing.assert_allclose(duplicated @ minimum_norm, X @ theta)
-np.testing.assert_allclose(minimum_norm, [2 / 3, 1 / 4, 1 / 4])
-print('residual:', np.round(residual, 8))
-print('rank:', rank_dup, 'minimum-norm coefficients:', np.round(minimum_norm, 8))
+print("theta:", theta.round(4), " residual:", residual.round(4))
+np.testing.assert_allclose(theta, [2 / 3, 1 / 2])
+np.testing.assert_allclose(X.T @ residual, 0, atol=1e-12)
+
+# List the size twice. Now many parameter vectors give the same predictions.
+twice = np.column_stack([X, X[:, 1]])
+shortest, _, rank, _ = np.linalg.lstsq(twice, y, rcond=None)
+other = shortest + np.array([0, 10, -10])
+print(
+    "rank:", rank, " shortest solution:", shortest.round(4), " another:", other.round(4)
+)
+assert rank == 2 < twice.shape[1]
+np.testing.assert_allclose(shortest, [2 / 3, 1 / 4, 1 / 4])
+np.testing.assert_allclose(twice @ shortest, twice @ other)
+
+# A trap: a column minus a flat array is a table of all pairs, not three residuals.
+column = (X @ theta).reshape(-1, 1)
+print("shape of column - flat array:", (column - y).shape)
+assert (column - y).shape == (3, 3)
 ```
 
-The duplicated-feature design has three columns but rank two. Its last two columns are identical. Adding any amount t to one slope and subtracting t from the other leaves every fitted value unchanged. NumPy's solver returns the minimum-Euclidean-norm solution, splitting the combined slope equally into $1/4$ and $1/4$.
+In NumPy `@` is the matrix product, while `*` multiplies entry by entry. The last lines of the program show a trap that has cost many people an afternoon. A flat array of shape `(3,)` is neither a row nor a column. Subtract it from a column of shape `(3, 1)` and NumPy stretches both to a $3\times3$ table of all differences, without a word of complaint. The mean of its squares is a perfectly plausible wrong cost. Keep predictions and targets both flat, and look at `.shape` when a result surprises you. Transposing does not help here, since `v.T` of a flat array is the same flat array.
 
-The fitted predictions remain unique even when coefficients are not. Reporting one numerical parameter vector without checking rank can conceal this ambiguity. A redundant parameterization cannot become identifiable merely by collecting more exact copies of the same column relationship.
+## Questions
 
-## Solve a System without Explicitly Inverting It
+**1.** A table has 47 houses and, with the column of ones, 3 columns. What are the shapes of $X\theta$, $X^\top y$, $X^\top X$ and $XX^\top$? Which of the two square matrices would you rather not compute for a million houses?
 
-An invertible square matrix A permits the notation $A^{-1}b$, but a numerical implementation usually solves $Ax=b$ directly. For an overdetermined regression, QR or SVD methods solve the least-squares problem without squaring the condition number by forming $X^\top X$.
+<details>
+<summary>Answer</summary>
 
-Singular values measure how strongly X acts along different coefficient directions. A zero singular value identifies an exact null direction; a very small one signals a direction in which small data perturbations can produce large coefficient changes. The condition number compares the largest and smallest relevant singular values.
+$X\theta$ is $47\times1$, one prediction per house. $X^\top y$ is $3\times1$, one number per parameter. $X^\top X$ is $3\times3$ and $XX^\top$ is $47\times47$. For a million houses $X^\top X$ is still $3\times3$, but $XX^\top$ has $10^{12}$ entries. Stored with 8 bytes each they fill 8 terabytes.
 
-These facts distinguish algebraic existence from numerical stability. A nearly singular Gram matrix can be invertible in exact arithmetic and still be a poor computational route. Comparing residual orthogonality, fitted predictions, rank, and singular values supplies more evidence than checking only that an inversion returned numbers.
+</details>
+
+**2.** Find the inverse of the matrix with the rows $(3,4)$ and $(2,16)$, and check it.
+
+<details>
+<summary>Answer</summary>
+
+The determinant is $3\cdot16-4\cdot2=40$. The inverse is
+
+```math
+\frac1{40}\begin{bmatrix}16&-4\\-2&3\end{bmatrix}=\begin{bmatrix}0.4&-0.1\\-0.05&0.075\end{bmatrix}.
+```
+
+Check: the first row of the inverse times the columns of the matrix gives $0.4\cdot3-0.1\cdot2=1$ and $0.4\cdot4-0.1\cdot16=0$. The second gives $-0.05\cdot3+0.075\cdot2=0$ and $-0.05\cdot4+0.075\cdot16=1$.
+
+</details>
+
+**3.** The predictions are $\hat y=Py$ with $P=X(X^\top X)^{-1}X^\top$. Show that $PP=P$ and say in words why this must be so. What is $P$ for the three houses?
+
+<details>
+<summary>Answer</summary>
+
+In $X(X^\top X)^{-1}X^\top X(X^\top X)^{-1}X^\top$ the middle part $X^\top X(X^\top X)^{-1}$ is the identity, and $P$ remains. In words: $\hat y$ already lies in the plane, so projecting it again does not move it. Fitting a line to predictions that lie on a line returns the same line. For the three houses
+
+```math
+P=\frac16\begin{bmatrix}5&2&-1\\2&2&2\\-1&2&5\end{bmatrix},\qquad
+Py=\begin{bmatrix}7/6\\5/3\\13/6\end{bmatrix}.
+```
+
+</details>
+
+**4.** To cure a singular $X^\top X$, somebody writes every row of the table twice. Does it work? What does this do to a regression that had no problem to begin with?
+
+<details>
+<summary>Answer</summary>
+
+It does not work. Twice the rows make $X^\top X$ exactly twice as large, and twice a singular matrix is singular. The columns are as dependent as before.
+
+In a healthy regression $X^\top y$ doubles as well, and $\theta$ does not change. The danger lies elsewhere. If copies of the same house end up in both the training and the test set, the test error no longer measures anything.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+These notes follow the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford University and on Coursera. The four houses and the three rules are from the lectures.

@@ -1,12 +1,11 @@
-""""
+""" "
 The goal of this module is to implement all algorithms and numerical
 methods needed to solve the Task 8 from the coding homeworks in the
 Machine Learning course on coursera.com.
 """
 
 import numpy as np
-import scipy.stats as stats
-from scipy import optimize
+from scipy import optimize, stats
 
 
 def compute_f1(predictions: np.ndarray, real_values: np.ndarray) -> float:
@@ -68,9 +67,7 @@ def compute_gauss(grid: np.ndarray, mu: np.ndarray, sigma_2: np.ndarray) -> np.n
     return stats.multivariate_normal.pdf(x=grid, mean=mu, cov=sigma_2)
 
 
-def select_threshold(
-    y_cv: np.ndarray, cv_set: np.ndarray, n_steps: int = 1000
-) -> tuple:
+def select_threshold(y_cv: np.ndarray, cv_set: np.ndarray) -> tuple:
     """
     Function to select the best epsilon value from the cross validation set.
     Loops over the values of epsilon and computes the F1 score for each value.
@@ -78,14 +75,15 @@ def select_threshold(
     Args:
         y_cv: array of cross validation values
         cv_set: array of cross validation set
-        n_steps: number of steps to compute the F1 score
 
     Returns:
         A tuple consisting of:
-        - best_epsilon: the best epsilon value
         - best_f1: the best F1 score
+        - best_eps: the best epsilon value
     """
-    epsilons = np.linspace(np.min(cv_set), np.max(cv_set), n_steps)
+    # Only the densities that occur can change the set of flagged examples. A grid with
+    # equal steps would skip the small ones, which span many powers of ten.
+    epsilons = np.append(np.unique(cv_set), np.inf)
 
     best_f1, best_eps = 0, 0
     real_values = (y_cv == 1).flatten()
@@ -119,9 +117,9 @@ def collaborative_filtering_cost(
     j = np.sum(np.sum(((x @ theta.T - y) * r) ** 2)) / 2
 
     # Theta regularization
-    j += np.sum(np.sum(theta ** 2)) * (_lambda / 2)
+    j += np.sum(np.sum(theta**2)) * (_lambda / 2)
     # X regularization
-    j += np.sum(np.sum(x ** 2)) * (_lambda / 2)
+    j += np.sum(np.sum(x**2)) * (_lambda / 2)
 
     return j
 
@@ -148,15 +146,15 @@ def collaborative_filtering_gradient(
     theta_grad = ((x @ theta.T - y) * r).T @ x
 
     # regularization
-    x_grad += _lambda * x_grad
-    theta_grad += _lambda * theta_grad
+    x_grad += _lambda * x
+    theta_grad += _lambda * theta
 
     return np.hstack((x_grad.flatten(), theta_grad.flatten()))
 
 
 def normalize_ratings(y: np.ndarray, r: np.ndarray) -> tuple:
     """
-    Normalize the ratings. The normalization is done by dividing the ratings by the number of ratings.
+    Subtract from every rating the mean rating of its movie.
 
     Args:
         y: array of ratings
@@ -165,13 +163,13 @@ def normalize_ratings(y: np.ndarray, r: np.ndarray) -> tuple:
     Returns:
         A tuple consisting of:
         - y_norm: normalized ratings
-        - r_norm: normalized binary ratings
+        - mean: mean rating of every movie
     """
 
     mean = np.sum(y, axis=1) / np.sum(r, axis=1)
     mean = mean.reshape((mean.shape[0], 1))
 
-    return y - mean, mean
+    return (y - mean) * r, mean
 
 
 def update_matrices_with_new_ratings(y: np.ndarray, r: np.ndarray) -> tuple:
@@ -208,57 +206,40 @@ def update_matrices_with_new_ratings(y: np.ndarray, r: np.ndarray) -> tuple:
 
 
 def optimize_theta(
-    y: np.ndarray, r: np.ndarray, params=None, _lambda: int = 0
+    y: np.ndarray,
+    r: np.ndarray,
+    params=None,
+    _lambda: float = 0,
+    num_features: int = 10,
 ) -> np.ndarray:
     """
-    Optimize the parameters of the model. The optimization is done by minimizing the cost function.
+    Minimize the cost function over the features of the movies and the parameters of the users.
 
     Args:
-        y: array of ratings
+        y: array of ratings, with the mean of each movie subtracted
         r: array of binary ratings
-        params: array of parameters
+        params: starting values, first the features of all movies, then the users
         _lambda: regularization parameter
+        num_features: number of features per movie
 
     Returns:
-        The optimized parameters.
+        The optimized parameters, in the same order as params.
     """
+    num_movies, num_users = y.shape
+    split = num_movies * num_features
     if params is None:
-        x = np.random.rand(5, 3)
-        theta = np.random.rand(4, 3)
-        params = np.concatenate((x.flatten(), theta.flatten()))
+        params = 0.1 * np.random.randn((num_movies + num_users) * num_features)
 
-    def collaborative_filtering_cost_wrapper(_params: np.ndarray) -> np.ndarray:
-        """
-        Wrapper for the cost function.
+    def unroll(_params: np.ndarray) -> tuple:
+        return (
+            _params[:split].reshape((num_movies, num_features)),
+            _params[split:].reshape((num_users, num_features)),
+        )
 
-        Args:
-            _params: array of parameters
-
-        Returns:
-            The cost of the predictions.
-        """
-        _x = _params[: 5 * 3].reshape((5, 3))
-        _theta = _params[5 * 3 :].reshape((4, 3))
-        return collaborative_filtering_cost(_x, _theta, y, r, _lambda)
-
-    def collaborative_filtering_gradient_wrapper(_params: np.ndarray) -> np.ndarray:
-        """
-        Wrapper for the gradient function.
-
-        Args:
-            _params: array of parameters
-
-        Returns:
-            The gradient of the predictions.
-        """
-        _x = _params[: 5 * 3].reshape((5, 3))
-        _theta = _params[5 * 3 :].reshape((4, 3))
-        return collaborative_filtering_gradient(_x, _theta, y, r, _lambda)
-
-    return optimize.fmin_cg(
-        collaborative_filtering_cost_wrapper,
+    return optimize.minimize(
+        lambda p: collaborative_filtering_cost(*unroll(p), y, r, _lambda),
         x0=params,
-        fprime=collaborative_filtering_gradient_wrapper,
-        maxiter=400,
-        full_output=True,
-    )[0]
+        jac=lambda p: collaborative_filtering_gradient(*unroll(p), y, r, _lambda),
+        method="L-BFGS-B",
+        options={"maxiter": 300},
+    ).x

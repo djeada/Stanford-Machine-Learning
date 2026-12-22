@@ -1,324 +1,148 @@
-""""
-The goal of this module is to implement all algorithms and numerical
-methods needed to solve the Task 3 from the coding homeworks in the
-Machine Learning course on coursera.com.
+"""One-vs-all logistic regression and a ready-made neural network for exercise 3.
+
+All models expect examples whose first entry is the constant 1.
 """
+
 from abc import ABC, abstractmethod
 
 import numpy as np
-from scipy import optimize
-from typing import Callable
+from scipy.optimize import minimize
+from scipy.special import expit
 
 
 class ModelBase(ABC):
-    """
-    Base class for all models.
-    """
+    """A classifier that learns from examples and then answers with a label."""
 
     @abstractmethod
     def fit(self, x: np.ndarray, y: np.ndarray) -> None:
-        """
-        Fits the model to the given data.
-
-        :param x: The input data.
-        :param y: The output data.
-        """
+        """Learn from the examples in the rows of ``x`` and their labels ``y``."""
 
     @abstractmethod
     def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Predicts the output data for the given input data.
-
-        :param x: The input data.
-        :return: The predicted output data.
-        """
+        """Return the label for one example, or for each row of a matrix."""
 
 
 class MulticlassLogisticRegression(ModelBase):
-    """
-    Logistic regression with support for multiple classes.
-    """
+    """One regularized logistic regression per class, each against all the others."""
 
-    def __init__(self, _lambda: int = 0):
-        """
-        Initializes the class.
-
-        :param _lambda: The regularization parameter.
-        """
-        self.thetas = []  # thetas for each class
-        self.cost_history = []  # cost history for each class
+    def __init__(self, _lambda: float = 0, max_iterations: int = 50):
         self._lambda = _lambda
+        self.max_iterations = max_iterations
+        self.labels = None  # the label that belongs to each row of thetas
+        self.thetas = None  # one row of parameters per class
+        self.cost_history = []  # one list of costs per class
 
     def fit(self, x: np.ndarray, y: np.ndarray) -> None:
-        """
-        Fits the model to the data.
+        y = np.ravel(y)
+        self.labels = np.unique(y)
+        self.thetas = np.zeros((len(self.labels), x.shape[1]))
+        self.cost_history = [[] for _ in self.labels]
+        for i, label in enumerate(self.labels):
+            self.optimize_theta(x, (y == label).astype(float), i)
 
-        :param x: The input data.
-        :param y: The output data.
-        """
-        unique_labels = np.unique(y)
-        n = len(unique_labels)
-        self.thetas = np.zeros((n, x.shape[1]))  # reset thetas
-        self.cost_history = [[] for _ in range(n)]  # reset cost history
-
-        for i, label in enumerate(unique_labels):
-            print(f"Optimizing digit {label}")
-            current_class = np.array([1 if elem[0] == label else 0 for elem in y])
-            self.optimize_theta(x, current_class, i)
-
-    def hypothesis_function(self, x: np.ndarray, theta_index: int = -1) -> np.ndarray:
-        """
-        Returns the output of applying the hypothesis function to the input for
-        each theta. If theta_index is specified, returns the output of applying
-        the hypothesis function to the input for the specified theta.
-
-        :param x: The input data.
-        :param theta_index: The index of the theta.
-        :return: The hypothesis function output.
-        """
-
-        def sigmoid(x: np.ndarray) -> np.ndarray:
-            """
-            Implements the sigmoid function.
-
-            :param x: The input data.
-            :return: The output of the sigmoid function for each element in x.
-            """
-            return 1 / (1 + np.exp(-x))
-
-        if theta_index == -1:
-            return np.array([sigmoid(x @ theta) for theta in self.thetas])
-
-        return sigmoid(np.dot(x, self.thetas[theta_index]))
+    def hypothesis_function(self, x: np.ndarray) -> np.ndarray:
+        """The answers of all classifiers: one row per example, one column per class."""
+        return expit(np.asarray(x) @ self.thetas.T)
 
     def predict(self, x: np.ndarray) -> np.ndarray:
-        """
-        Returns the prediction.
+        """The label whose classifier is the most confident."""
+        return self.labels[np.argmax(self.hypothesis_function(x), axis=-1)]
 
-        :param x: The input data.
-        :return: The prediction.
-        """
-        return np.argmax(self.hypothesis_function(x), axis=0)
-
-    def compute_cost(self, x: np.ndarray, y: np.ndarray, theta_index: int) -> float:
-        """
-        Returns the cost function.
-
-        :param x: The input data.
-        :param y: The output data.
-        :param theta_index: The index of the theta.
-        :return: The cost function.
-        """
-        theta = self.thetas[theta_index]
-        m = y.size
-
-        hypothesis_output = self.hypothesis_function(x, theta_index)
-        cost = (
-            1
-            / m
-            * np.sum(
-                -y.T @ np.log(hypothesis_output)
-                - (1 - y.T) @ np.log(1 - hypothesis_output)
-            )
-        )
-        cost += self._lambda / (2 * m) * np.sum(theta[1:] ** 2)  # regularization
-
-        return cost
+    def compute_cost(self, theta: np.ndarray, x: np.ndarray, y: np.ndarray) -> float:
+        """Average log loss of one classifier (``y`` holds 0 and 1) plus the penalty."""
+        z = x @ theta
+        penalty = self._lambda / (2 * len(y)) * np.sum(theta[1:] ** 2)
+        return float(np.mean(np.logaddexp(0, z) - y * z)) + penalty
 
     def compute_gradient(
-        self, x: np.ndarray, y: np.ndarray, theta_index: int
+        self, theta: np.ndarray, x: np.ndarray, y: np.ndarray
     ) -> np.ndarray:
-        """
-        Returns the gradient function.
-
-        :param x: The input data.
-        :param y: The output data.
-        :param theta_index: The index of the theta.
-        :return: The gradient function.
-        """
-        theta = self.thetas[theta_index]
-
-        m = y.size
-        hypothesis_output = self.hypothesis_function(x, theta_index)
-        gradient = 1 / m * (hypothesis_output - y) @ x
-
-        # regularization
-        gradient[1:] += self._lambda / m * theta[1:]
-
+        """The partial derivatives of ``compute_cost`` with respect to ``theta``."""
+        gradient = x.T @ (expit(x @ theta) - y) / len(y)
+        gradient[1:] += self._lambda / len(y) * theta[1:]  # theta_0 goes free
         return gradient
 
     def optimize_theta(self, x: np.ndarray, y: np.ndarray, theta_index: int) -> None:
-        """
-        Returns the optimized value of theta.
-
-        :param x: The input data.
-        :param y: The output data.
-        :param theta_index: The index of the theta to optimize.
-        """
-        theta = self.thetas[theta_index]
-
-        def function_to_minimize(theta: np.ndarray) -> float:
-            """
-            Returns the value of the cost function for the given theta.
-
-            :param theta: The theta.
-            :return: The value of the cost function.
-            """
-            self.thetas[theta_index] = theta
-            cost = self.compute_cost(x, y, theta_index)
-            self.cost_history[theta_index].append(cost)
-            return cost
-
-        result = optimize.fmin_cg(
-            function_to_minimize,
-            x0=theta,
-            fprime=lambda _: self.compute_gradient(x, y, theta_index),
-            maxiter=50,
-            disp=False,
-            full_output=True,
-        )[0]
-
-        self.thetas[theta_index] = result
+        """Fit the classifier in row ``theta_index`` with conjugate gradients."""
+        history = self.cost_history[theta_index]
+        history.append(self.compute_cost(self.thetas[theta_index], x, y))
+        self.thetas[theta_index] = minimize(
+            self.compute_cost,
+            self.thetas[theta_index],
+            args=(x, y),
+            jac=self.compute_gradient,
+            method="CG",
+            callback=lambda theta: history.append(self.compute_cost(theta, x, y)),
+            options={"maxiter": self.max_iterations},
+        ).x
 
 
 class NeuralNetwork(ModelBase):
-    """
-    Implementation of the neural network. The network includes input layer, single hidden layer
-    and output.
+    """A network with one hidden layer.
+
+    The output units follow the order of the supplied weights: they stand for the
+    digits 1, 2, ..., 9, 0. In this exercise the weights are given; ``fit`` learns
+    them by stochastic gradient descent, and exercise 4 does it properly.
     """
 
     def __init__(
         self, input_layer_size: int, hidden_layer_size: int, output_layer_size: int
     ):
-        self.input_layer_size = input_layer_size
-        self.hidden_layer_size = hidden_layer_size
         self.output_layer_size = output_layer_size
+        rng = np.random.default_rng(0)
+        # Small random weights of both signs keep the sigmoids in their steep middle part.
+        self.theta_1 = rng.uniform(
+            -0.12, 0.12, (hidden_layer_size, input_layer_size + 1)
+        )
+        self.theta_2 = rng.uniform(
+            -0.12, 0.12, (output_layer_size, hidden_layer_size + 1)
+        )
 
-        self.theta_1 = np.random.rand(hidden_layer_size, input_layer_size + 1)
-        self.theta_2 = np.random.rand(output_layer_size, hidden_layer_size + 1)
-
-    def sigmoid(self, z: np.ndarray) -> np.ndarray:
-        """
-        Sigmoid function implementation. It will apply the sigmoid function
-        to each member of a given vector z.
-
-        :param z: The input vector.
-        :return: The output vector.
-        """
-        return 1 / (1 + np.exp(-z))
-
-    def sigmoid_gradient(self, z: np.ndarray) -> np.ndarray:
-        """
-        Sigmoid gradient function implementation. It will apply the sigmoid gradient function
-        to each member of a given vector z.
-
-        :param z: An n+1-element vector.
-        :return: A vector of sigmoid gradient function values for every element of z.
-        """
-        return self.sigmoid(z) * (1 - self.sigmoid(z))
-
-    def propagate_forward(self, row: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """
-        Implementation of the forward propagation algorithm.
-
-        :param row: The input data.
-        :return: The output of the forward propagation algorithm.
-        """
-        hidden_layer = self.sigmoid(np.dot(row, self.theta_1.T))
-        hidden_layer = np.concatenate([np.ones([1]), hidden_layer])
-
-        output_layer = self.sigmoid(np.dot(hidden_layer, self.theta_2.T))
-
-        return hidden_layer, output_layer
+    def propagate_forward(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Return a2 (with its constant 1 in front) and a3 for one example or a matrix."""
+        hidden = expit(np.asarray(x) @ self.theta_1.T)
+        hidden = np.concatenate([np.ones((*hidden.shape[:-1], 1)), hidden], axis=-1)
+        return hidden, expit(hidden @ self.theta_2.T)
 
     def propagate_backward(
-        self,
-        row: np.ndarray,
-        y: np.ndarray,
-        hidden_layer: np.ndarray,
-        output_layer: np.ndarray,
+        self, row: np.ndarray, y: np.ndarray, hidden: np.ndarray, output: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
-        """
-        Implementation of the backward propagation algorithm.
-
-        :param row: A single row form the matrix X.
-        :param y: A single row form the matrix Y.
-        :param hidden_layer: A vector representing the hidden layer.
-        :param output_layer: A vector representing the output layer.
-        :return: Two vectors representing the gradient of theta_1 and theta_2.
-        """
-
-        def add_bias_unit(row: np.ndarray) -> np.ndarray:
-            """
-            Adds a bias unit to a given row.
-
-            :param row: The row to add bias unit.
-            :return: The row with bias unit.
-            """
-            return np.concatenate([np.ones([1]), row])
-
-        y = add_bias_unit(y)
-
-        delta_3 = output_layer - y
-        delta_2 = np.dot(delta_3, self.theta_2) * self.sigmoid_gradient(hidden_layer)
-
-        delta_2 = delta_2[1:]
-
-        theta_1_grad = np.dot(delta_2.T, add_bias_unit(row))
-        theta_2_grad = np.dot(delta_3.T, hidden_layer)
-
-        return theta_1_grad, theta_2_grad
+        """Gradients of the log loss of one example; ``y`` has a single 1 at the right unit."""
+        delta_3 = output - y
+        a_2 = hidden[1:]
+        delta_2 = (delta_3 @ self.theta_2[:, 1:]) * a_2 * (1 - a_2)
+        return np.outer(delta_2, row), np.outer(delta_3, hidden)
 
     def fit(
         self,
         x: np.ndarray,
         y: np.ndarray,
         learning_rate: float = 0.1,
-        iterations: int = 1000,
+        iterations: int = 10,
         regularization: float = 0.0,
     ) -> None:
+        """Go through the examples ``iterations`` times and take a small step after each one.
+
+        The order is shuffled every time. The file is sorted by digit, and 500 equal
+        digits in a row would make the network forget all the others.
         """
-        Trains the neural network.
-
-        :param x: The input data.
-        :param y: The output data.
-        :param learning_rate: The learning rate.
-        :param iterations: The number of iterations.
-        :param regularization: The regularization parameter.
-        """
-
-        m = x.shape[0]
-
+        targets = np.eye(self.output_layer_size)[
+            (np.ravel(y) - 1) % self.output_layer_size
+        ]
+        rng = np.random.default_rng(0)
         for _ in range(iterations):
-            for i in range(m):
-                hidden_layer, output_layer = self.propagate_forward(x[i])
-                theta_1_grad, theta_2_grad = self.propagate_backward(
-                    x[i], y[i], hidden_layer, output_layer
+            for i in rng.permutation(len(x)):
+                row, target = x[i], targets[i]
+                grad_1, grad_2 = self.propagate_backward(
+                    row, target, *self.propagate_forward(row)
                 )
+                grad_1[:, 1:] += regularization * self.theta_1[:, 1:]
+                grad_2[:, 1:] += regularization * self.theta_2[:, 1:]
+                self.theta_1 = self.theta_1 - learning_rate * grad_1
+                self.theta_2 = self.theta_2 - learning_rate * grad_2
 
-                self.theta_1 -= learning_rate * (
-                    theta_1_grad + regularization * self.theta_1
-                )
-                self.theta_2 -= learning_rate * (
-                    theta_2_grad + regularization * self.theta_2
-                )
-
-    def predict(self, row: np.ndarray) -> float:
-        """
-        Using a trained neural network, makes a prediction for a given input.
-
-        :param row: A single row form the matrix X.
-        :return: A prediction for the given input.
-        """
-
-        def map_to_correct_range(value: float) -> float:
-            """
-            Maps the value to 0-9 range.
-
-            :param value: The value to be mapped.
-            :return: The mapped value.
-            """
-            return value + 1 if value != 9 else 0
-
-        output = np.argmax(self.propagate_forward(row)[1])
-        return map_to_correct_range(output)
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        """The digit of the output unit with the largest value."""
+        return (
+            np.argmax(self.propagate_forward(x)[1], axis=-1) + 1
+        ) % self.output_layer_size

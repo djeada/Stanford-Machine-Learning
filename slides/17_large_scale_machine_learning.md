@@ -1,283 +1,190 @@
 # Large Scale Machine Learning
 
-Training machine learning models on large datasets poses significant challenges due to the computational intensity involved. To effectively handle this, various techniques such as stochastic gradient descent and online learning are employed. Let's delve into these methods and understand how they facilitate large-scale learning.
-
-## Learning with Large Datasets
-
-To achieve high performance, one effective approach is using a low bias algorithm on a massive dataset. For example:
-
-- **Scenario**: Consider a dataset with `m = 100,000,000` examples.
-- **Challenge**: Training a model like logistic regression on this scale requires significant computation for each gradient descent step.
-
-Logistic Regression Update Rule:
+You have records of $m=100$ million visits to a website, each with $n=100$ features, and you want to predict by logistic regression who will click. Gradient descent takes the step
 
 $$
-\theta_j := \theta_j - \alpha \frac{1}{m} \sum_{i=1}^m(h_{\theta}(x^{(i)}) - y^{(i)}) x_j^{(i)}
+\theta_j:=\theta_j-\alpha\frac1m\sum_{i=1}^m\left(h_\theta(x^{(i)})-y^{(i)}\right)x_j^{(i)} .
 $$
 
-- **Approach**: Experiment with a smaller sample (say, 1000 examples) to test performance.
+The sum runs over all examples. To move $\theta$ once, by a little, the computer has to read everything. Stored as 8-byte numbers the features take $10^8\cdot100\cdot8=8\cdot10^{10}$ bytes, about 75 GiB, more than fits into the memory of most computers. And we need hundreds of steps.
 
-![Learning Curve Example](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/learning_curve.png)
+This note is about two ways out. The first is to realize that a rough idea of the slope is enough to take a step, and that a handful of examples gives a rough idea. The second is to share the sum among many computers. Before either, ask whether you need all the data.
 
-Diagnosing Bias vs. Variance:
+## Do you need them all?
 
-- A large gap between training and cross-validation errors indicates high variance, suggesting more data might help.
-- A small gap together with high loss can suggest underfitting after optimization and data quality are checked. A small gap at low loss can instead describe a useful model.
+Train on 1000 examples, on 10 000 and on 100 000, and draw the [learning curve](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/10_applying_machine_learning_advice.md). If the training and the validation error have already met, the model has high bias, and the other 99.9 million examples will not improve it. Give it more features first. If there is still a gap, more data help, and it is worth reading on.
 
-## Stochastic Gradient Descent (SGD)
+## Do not wait for the others
 
-SGD optimizes the learning process for large datasets by updating parameters more frequently:
+Take three examples, $(x,y)=(1,2)$, $(2,3)$ and $(3,7)$, and the model $h_\theta(x)=\theta x$ with a single parameter. The best value is $\theta=\sum xy/\sum x^2=29/14=2.07$. We start at $\theta=0$ with $\alpha=0.1$.
 
-- **Batch Gradient Descent**: Traditional method that sums gradient terms over all examples before updating parameters. Its full-data pass can be costly, although vectorized or distributed batches can still be efficient when data and hardware permit.
+*Batch gradient descent* looks at all three. At $\theta=0$ the terms $(\theta x-y)x$ are $-2$, $-6$ and $-21$, with the mean $-9.67$, so the step leads to $\theta=0.967$. One pass through the data, one step.
 
-- **SGD Approach**: Randomly shuffle the training examples. Update $\theta_j$ for each example:
+*Stochastic gradient descent* (SGD) moves after every single example, using only that example's term:
 
-$$
-\theta_j := \theta_j - \alpha (h_{\theta}(x^{(i)}) - y^{(i)}) x_j^{(i)}
-$$
+- $(1,2)$: the error is $0-2=-2$, and $\theta=0+0.1\cdot2\cdot1=0.2$,
+- $(2,3)$: the error is $0.4-3=-2.6$, and $\theta=0.2+0.1\cdot2.6\cdot2=0.72$,
+- $(3,7)$: the error is $2.16-7=-4.84$, and $\theta=0.72+0.1\cdot4.84\cdot3=2.172$.
 
-- This results in parameter updates for every training example, rather than at the end of a full pass over the data.
+The same pass through the same data has brought us close to the goal. The second example already profited from what the first one taught.
 
-![Stochastic Gradient Descent Illustration](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/stochastic.png)
+There is a price. A second pass gives $2.155$, $1.893$ and $2.289$. The parameter does not settle at $2.07$. Each example pulls towards its own favorite value, $y/x=2$, $1.5$ and $2.33$, and $\theta$ jumps about between them for ever.
 
-- **Convergence Observation**: Observe the cost function versus the number of iterations.
+## Why it works
 
-![SGD Convergence](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/stochastic_convergence.png)
-
-## Online Learning
-
-- **Concept**: Online learning is a dynamic form of learning where the model updates its parameters as new data arrives.
-- **Use Case**: Ideal for continuously evolving datasets or when data comes in streams.
-- **Advantage**: Allows the model to adapt to new trends or changes in the data over time.
-
-## Example: Product Search on a Cellphone Website
-
-Imagine a cellphone-selling website scenario:
-
-- **User Queries**: Users enter queries like "Android phone 1080p camera."
-- **Ranking Phones**: The objective is to present the user with a list of ten phones, ranked according to their relevance or appeal.
-- **Feature Vectors**: Generate a feature vector (x) for each phone, tailored to the user’s specific query.
-- **Click Prediction (CTR)**: Learn the probability $p(y = 1 | x; \theta)$, where $y = 1$ if a user clicks on a phone link, and $y = 0$ otherwise. This probability represents the predicted click-through rate (CTR).
-- **Utilizing CTR**: Rank and display phones based on their estimated CTR, showing the most likely to be clicked options first.
-
-Here's a mock implementation of a Online Learning using Python:
-
-### Step 1: Data Collection
-
-Collect data on user queries and clicks on phone links. For simplicity, let's assume the data looks like this:
-
-| User Query                 | Phone ID | Features (x)                       | Click (y) |
-|----------------------------|----------|------------------------------------|-----------|
-| "Android phone 1080p camera" | 1        | [0.8, 0.2, 0.9, 0.4]               | 1         |
-| "Android phone 1080p camera" | 2        | [0.6, 0.4, 0.8, 0.5]               | 0         |
-| "Cheap iPhone"             | 3        | [0.3, 0.9, 0.5, 0.7]               | 1         |
-| ...                        | ...      | ...                                | ...       |
-
-### Step 2: Feature Extraction
-
-Extract feature vectors for each phone based on user queries. These features can include attributes like price, camera quality, battery life, etc.
-
-### Step 3: Model Initialization
-
-Initialize a simple logistic regression model for CTR prediction:
-
-```python
-from sklearn.linear_model import SGDClassifier
-import numpy as np
-
-# Initialize the model
-model = SGDClassifier(loss='log_loss', learning_rate='constant', eta0=0.01, random_state=0)
-
-# Assume initial training data (for illustration purposes)
-X_initial = np.array([[0.8, 0.2, 0.9, 0.4], [0.6, 0.4, 0.8, 0.5], [0.3, 0.9, 0.5, 0.7]])
-y_initial = np.array([1, 0, 1])
-
-# Initial training
-model.partial_fit(X_initial, y_initial, classes=np.array([0, 1]))
-```
-
-### Step 4: Online Learning Process
-
-Update the model with new data as it arrives:
-
-```python
-def update_model(new_data):
-    X_new = np.array([data['features'] for data in new_data])
-    y_new = np.array([data['click'] for data in new_data])
-    model.partial_fit(X_new, y_new)
-
-# Example of new data arriving
-new_data = [
-    {'features': [0.7, 0.3, 0.85, 0.45], 'click': 1},
-    {'features': [0.5, 0.5, 0.75, 0.55], 'click': 0},
-]
-
-# Update the model with new data
-update_model(new_data)
-```
-
-### Step 5: Ranking Phones
-
-Predict the CTR for new user queries and rank the phones accordingly:
-
-```python
-def rank_phones(phones):
-    # Extract features for each phone based on the user query
-    feature_vectors = [phone['features'] for phone in phones]
-    # Predict CTR for each phone
-    predicted_ctr = model.predict_proba(feature_vectors)[:, 1]
-    # Rank phones by predicted CTR
-    ranked_phones = sorted(zip(phones, predicted_ctr), key=lambda x: x[1], reverse=True)
-    return ranked_phones[:10]
-
-# Example phones data
-phones = [
-    {'id': 1, 'features': [0.8, 0.2, 0.9, 0.4]},
-    {'id': 2, 'features': [0.6, 0.4, 0.8, 0.5]},
-    {'id': 3, 'features': [0.3, 0.9, 0.5, 0.7]},
-    # More phones...
-]
-
-# Rank phones for a given user query
-top_phones = rank_phones(phones)
-print(top_phones)
-```
-
-## Map Reduce in Large Scale Machine Learning
-
-Map Reduce is a programming model designed for processing large datasets across distributed clusters. It simplifies parallel computation on massive scales, making it a cornerstone for big data analytics and machine learning where traditional single-node processing falls short.
-
-![Map Reduce Illustration](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/map_reduce.png)
-
-## Understanding Map Reduce
-
-Map Reduce works by breaking down the processing into two main phases: Map phase and Reduce phase.
-
-I. Map Phase:
-
-- **Operation**: This phase involves taking a large input and dividing it into smaller sub-problems. Each sub-problem is processed independently.
-- **Function**: The map function applies a specific operation to each sub-problem. For example, it might involve filtering data or sorting it.
-- **Output**: The result of the map function is a set of key-value pairs.
-
-II. Reduce Phase:
-
-- **Operation**: In this phase, the output from the map phase is combined or reduced into a smaller set of tuples.
-- **Function**: The reduce function aggregates the results to form a consolidated output.
-- **Examples**: Summation, counting, or averaging over large datasets.
-
-## Implement the Aggregation before Choosing a Distributed Runtime
-
-For an average loss, each worker can return its example count, summed loss, and summed gradient at the same parameter vector. A reducer adds those quantities and divides by the total count. Unequal partitions therefore require count weighting; taking an unweighted mean of worker means defines another objective.
-
-Hadoop Streaming can express map and reduce stages as processes exchanging keyed records. The important learning calculation is the reduction of loss and gradient sufficient summaries, rather than the presence of a particular cluster command. The executable NumPy example below verifies that reduction on one process, without claiming to launch a distributed system.
-
-For iterative learning, workers also need the current shared parameters. Performing several local updates and then averaging the resulting parameter vectors is generally different from averaging gradients evaluated at one common point. Communication frequency, stale parameters, and data partitioning become part of the optimization method.
-
-## Advantages of Map Reduce
-
-- **Scalability**: Can handle petabytes of data by distributing tasks across numerous machines.
-- **Fault Tolerance**: Automatically handles failures. If a node fails, tasks are rerouted to other nodes.
-- **Flexibility**: Capable of processing structured, semi-structured, and unstructured data.
-
-## Applications in Machine Learning
-
-- **Large-scale Data Processing**: For training models on datasets that are too large for a single machine, especially for tasks like clustering, classification, and pattern recognition.
-- **Parallel Training**: Training multiple models or model parameters in parallel, reducing the overall training time.
-- **Data Preprocessing**: Large-scale data cleaning, transformation, and feature extraction.
-
-## Forms of Parallelization
-
-- **Multiple Machines**: Distribute the data and computations across several machines.
-- **Multiple CPUs**: Utilize several CPUs within a machine.
-- **Multiple Cores**: Take advantage of multi-core processors for parallel processing.
-
-## Local and Distributed Parallelization
-
-- **Numerical Linear Algebra Libraries**: Some libraries can automatically parallelize computations across multiple cores.
-- **Vectorization**: With an efficient vectorization implementation, local libraries might handle much of the optimization, reducing the need for manual parallelization.
-- **Distributed Systems**: For data that's too large for a single system, distributed computing frameworks like Hadoop are used. These frameworks apply the Map Reduce paradigm to process data across multiple machines.
-
-## Compute and Compare the Batch Gradients
-
-For six inputs $x=(-1,-0.6,-0.2,0.2,0.6,1)$, let $y=1+2x$ and start intercept and slope at zero. The half-MSE gradient is $X^\top(X\theta-y)/6=(-1,-0.9333333)$.
-
-Partition the first two observations onto one worker and the remaining four onto another. Their mean gradients are $(0.6,-0.56)$ and $(-1.8,-1.12)$. Weighting by their counts gives
+Pick one of the $m$ examples at random, each with probability $1/m$. The expected value of its gradient is
 
 $$
-\frac{2(0.6,-0.56)+4(-1.8,-1.12)}6
-=(-1,-0.9333333).
+\sum_{i=1}^m\frac1m\left(h_\theta(x^{(i)})-y^{(i)}\right)x^{(i)},
 $$
 
-The unweighted mean is $(-0.6,-0.84)$ and does not match the full-data objective. The mismatch appears even with correct arithmetic on each worker.
+which is exactly the full gradient. A single example points in the right direction *on average*. Far from the minimum nearly all examples agree about the direction, and asking all of them is a waste. Close to the minimum they disagree, the single gradients do not vanish although their mean does, and the noise takes over.
+
+The random choice matters. If the file lists all clicks first and then all the others, SGD sees thousands of steps in one direction followed by thousands in the other. So shuffle the examples before you start. In practice one goes through a shuffled list and shuffles it again for the next pass.
+
+*Mini-batch gradient descent* is the compromise. It averages the gradient over $b$ examples, typically 10 to 1000. With independently drawn examples this divides the variance of the noise by $b$. It also suits the hardware. A matrix product with 100 rows takes much less time than 100 products with one row.
+
+![Paths of gradient descent with 97, 10 and 1 example per step](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/17_paths.svg)
+
+The figure uses the 97 food trucks of the [second note](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/02_linear_regression.md), with the feature standardized and $\alpha=0.1$. On the left, 20 passes give 20 calm steps. In the middle, the same number of steps takes 2 passes. On the right, 2 passes give 194 steps, which rush towards the minimum and then buzz around it like flies.
+
+## Comparing the work
+
+A fair comparison counts the examples that were read, not the steps. We simulated 100 000 visits with 20 features and trained a logistic regression in three ways.
+
+![Cost above the minimum against the work done, and the effect of the step size](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/17_convergence.svg)
+
+In the left panel, 100 examples per step ($\alpha=0.3$) come within $0.005$ of the lowest cost after reading a tenth of the data. With all examples per step ($\alpha=4$) this takes about five passes, 50 times the work. In the long run the picture turns around. The batch method keeps improving, while the others hit a floor.
+
+Does the floor matter? The cost is only an estimate from a finite sample. If the validation error can no longer see the difference, being closer to the minimum is worth nothing. With small data sets and an exact answer in reach, however, SGD is the wrong tool. A method such as L-BFGS, or the normal equation for linear regression, finishes the job.
+
+The right panel shows how to lower the floor for steps with one example. With $\alpha=0.1$ the cost stays about $0.08$ too high. With $\alpha=0.003$ the floor is some forty times lower. Best is a step that shrinks,
+
+$$
+\alpha=\frac{c_1}{t+c_2},
+$$
+
+where $t$ counts the steps. It starts large and gets finer as it approaches the goal. The two constants have to be found by trial, which is why many people simply use a small constant step.
+
+## Is it converging?
+
+For batch gradient descent we plotted $J$ after every step. Now a single evaluation of $J$ would cost a pass through the data. The course suggests a free substitute. Just *before* each update, compute the cost of the current example. Every 1000 examples, plot the average of the last 1000 of these costs.
+
+The curve will be noisy. If you cannot see a trend, average over 5000 instead. If it stays flat even then, the step is too small, the features are poor, or there is a bug. If it rises, make $\alpha$ smaller. Since each cost was computed before the example was used, this average also is an honest estimate for new examples, at least during the first pass.
+
+## Data that never end
+
+A web shop for phones need not store its visits at all. Someone searches for "Android phone 1080p camera". The shop describes every phone by features that depend on the query: how many of the words match its name, its description, and so on. Logistic regression estimates $p(y=1\mid x;\theta)$, the probability of a click, and the ten phones with the highest values are shown. This is called predicting the *click-through rate*. The user clicks on some of them, and we have ten new labeled examples. We take a step for each and throw them away.
+
+This is *online learning*. It is SGD with a stream in place of a list, and it has a second advantage: it adapts when people change. In the next figure, which is simulated, visitors first care about the price and later about the camera.
+
+![Log loss of three learners on a stream of visitors whose preferences change](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/17_online.svg)
+
+A model that stopped learning after 10 000 visitors is badly wrong afterwards. So is, for a long time, one with a steadily shrinking step. By the time the tastes change, its steps have become too small to follow. A constant $\alpha$ keeps up. Here the buzzing that annoyed us before is the price for staying alert.
+
+Two warnings. Predict first and update afterwards, or the measured loss will be too good. And remember that the data are shaped by the system itself. We learn only about phones that we have shown, and the one at the top is clicked more often because it is at the top. The clicks tell us what happened with *this* list. They do not say directly how a different list would have done.
+
+## Many computers, one sum
+
+The second way out keeps the full gradient and splits the work. The gradient is a sum, and a sum can be calculated in pieces.
+
+Take six examples with $x=-1,-0.6,-0.2,0.2,0.6,1$ and $y=1+2x$, the model $h_\theta(x)=\theta_0+\theta_1x$ and $\theta=(0,0)$. One worker holds the first two examples, another the other four. Each adds up $(h_\theta(x)-y)(1,x)$ over its own examples.
+
+![Two workers add up their parts of the gradient and a master combines them](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/17_map_reduce.svg)
+
+This scheme is called *map-reduce*. The workers map their data to partial sums, and the master reduces these to one. The sum is $(-6,-5.6)$, and divided by 6 it gives the gradient $(-1,-0.933)$, exactly as if one computer had done everything.
+
+Send sums, not averages. The two workers' own averages are $(0.6,-0.56)$ and $(-1.8,-1.12)$. The mean of these is $(-0.6,-0.84)$, which is wrong, since it gives the two examples of the first worker as much weight as the four of the second. And add the gradient of the penalty once, at the master, not once per worker.
+
+The scheme fits every algorithm whose main work is a sum over the examples. It applies to the cost $J$ and to the means and variances for feature scaling. For linear regression, the workers can add up $X^TX$ and $X^Ty$. With 100 features these have only 10 000 and 100 entries, no matter how many examples there are, and the master solves the normal equation once. No iteration is needed.
+
+The workers may also be the cores of a single processor. That needs no network, and good linear algebra libraries do it for you when you write the gradient as a matrix product.
+
+In iterative methods the network is the bottleneck, as each step has to collect the gradients and send out the new $\theta$. Frameworks of the kind of Hadoop, which made map-reduce popular, also write their intermediate results to disk, and that is slow if it happens at every step. Today large neural networks are trained by combining both ideas of this note: every processor computes the gradient of its share of a mini-batch, and the shares are added up at every step.
+
+## Try it
+
+The script repeats both hand calculations. Then it learns from a million simulated visitors, of which only 1000 are in memory at a time.
 
 ```python
 import numpy as np
-from sklearn.linear_model import LinearRegression, SGDRegressor
-x = np.linspace(-1.0, 1.0, 6)
-X = np.column_stack([np.ones(6), x])
-y = 1 + 2 * x
-theta = np.zeros(2)
+from scipy.special import expit
 
-def gradient(rows):
-    return X[rows].T @ (X[rows] @ theta - y[rows]) / len(X[rows])
-groups = [np.arange(2), np.arange(2, 6)]
-full = gradient(np.arange(6))
-weighted = sum((len(g) * gradient(g) for g in groups)) / len(X)
-unweighted = np.mean([gradient(g) for g in groups], axis=0)
-np.testing.assert_allclose(weighted, full)
-assert not np.allclose(unweighted, full)
-model = SGDRegressor(loss='squared_error', penalty=None, learning_rate='constant', eta0=0.02, random_state=0, shuffle=False)
-for _ in range(600):
-    for rows in groups:
-        model.partial_fit(x[rows, None], y[rows])
-reference = LinearRegression().fit(x[:, None], y)
-np.testing.assert_allclose(model.predict(x[:, None]), reference.predict(x[:, None]), atol=1e-05)
-print('full/weighted gradient:', np.round(full, 8), np.round(weighted, 8))
-print('unweighted worker-mean gradient:', np.round(unweighted, 8))
-print('streamed SGD intercept/slope:', np.round(model.intercept_, 6), np.round(model.coef_, 6))
+# Three points and the model h(x) = theta * x: one pass through the data, two ways.
+x, y, alpha = np.array([1.0, 2.0, 3.0]), np.array([2.0, 3.0, 7.0]), 0.1
+batch = 0 - alpha * np.mean((0 * x - y) * x)
+theta, path = 0.0, []
+for xi, yi in zip(x, y):  # do not wait for the others, step at once
+    theta -= alpha * (theta * xi - yi) * xi
+    path.append(round(float(theta), 3))
+best = (x @ y) / (x @ x)
+print(f"batch step: {batch:.3f}   three single steps: {path}   best: {best:.3f}")
+np.testing.assert_allclose(path, [0.2, 0.72, 2.172])
+assert abs(theta - best) < abs(batch - best)
+
+# Map-reduce: two workers with 2 and 4 examples send sums, and the master divides.
+X = np.column_stack([np.ones(6), np.linspace(-1, 1, 6)])
+y = X @ [1, 2]
+parts = [slice(0, 2), slice(2, 6)]
+sums = [X[p].T @ (X[p] @ np.zeros(2) - y[p]) for p in parts]  # map
+gradient = sum(sums) / 6  # reduce
+wrong = np.mean([s / n for s, n in zip(sums, (2, 4))], axis=0)
+print("gradient from the workers:", gradient.round(4))
+print("mean of the workers' means:", wrong.round(4), "(not the same)")
+np.testing.assert_allclose(gradient, X.T @ (0 - y) / 6)
+assert not np.allclose(wrong, gradient)
+
+# A stream of a million examples. Only 1000 of them are in memory at any time.
+truth, theta = np.array([-1.0, 2.0, 0.5]), np.zeros(3)
+rng = np.random.default_rng(0)
+for t in range(1000):
+    X = np.column_stack([np.ones(1000), rng.normal(size=(1000, 2))])
+    y = rng.random(1000) < expit(X @ truth)  # clicked or not
+    theta -= 20 / (t + 20) * X.T @ (expit(X @ theta) - y) / 1000
+print("learned from the stream:", theta.round(2), "  truth:", truth)
+np.testing.assert_allclose(theta, truth, atol=0.05)
 ```
 
-The streaming estimator receives the same six observations through repeated partial-fit calls. In this noiseless fixture it converges to intercept one and slope two, matching a direct least-squares fit. That result checks the update interface on a simple problem; noisy data with a constant step size can continue fluctuating near an optimum.
+In scikit-learn, `SGDClassifier` and `SGDRegressor` offer the same through the method `partial_fit`. Their parameter `alpha` is not the step size but the strength of the penalty, our $\lambda/m$. The step size is called `eta0`. Scale the features first, because one $\alpha$ has to suit all of them.
 
-## Mini-Batch Size Trades Work per Update against Gradient Noise
+## Questions
 
-For a uniform randomly sampled observation at a fixed parameter vector, its gradient is an unbiased estimate of the empirical mean gradient. Averaging a mini-batch can reduce its variance. Independent gradient draws would reduce covariance by the batch size, while related or without-replacement draws require their corresponding covariance calculation.
+**1.** One pass of batch gradient descent takes 100 seconds on one computer. Collecting and distributing the results takes 5 seconds, however many workers there are. How much faster are 4 workers? And 100? What is the limit?
 
-One full-data update, six sequential single-example updates, and two mini-batch updates are not identical: later updates use changed parameters. Epoch counts describe passes over data, while update counts describe parameter changes. Compare computational work and held-out performance rather than treating one update as a common unit across methods.
+<details>
+<summary>Answer</summary>
 
-Shuffling helps prevent an ordering such as all negatives followed by all positives from dominating consecutive steps. A decreasing learning rate can reduce late optimization noise under suitable assumptions; an adaptive or constant rate may be useful when a changing process needs continuing adaptation. These are different objectives, and a learning-rate schedule alone does not guarantee convergence.
+Four workers need $100/4+5=30$ seconds, which is $3.3$ times faster. A hundred need $1+5=6$ seconds, $16.7$ times faster. The limit is $100/5=20$. Beyond some number of workers, the only thing that helps is to communicate less often.
 
-## Count the Memory before Designing the Training Loop
+</details>
 
-A dense matrix with 100 million rows and 100 float64 features requires $10^8(100)(8)=80$ billion bytes, approximately 74.5 GiB, before labels, copies, and optimizer storage. A 256-row feature batch requires 204,800 bytes, or 200 KiB. The parameter vector is much smaller.
+**2.** In the example with three points, compute the three single gradients at the minimum $\theta=29/14$. What do you notice?
 
-This difference motivates out-of-core reading, sparse features, or mini-batches when the full matrix does not fit. It does not eliminate preprocessing costs or the need to evaluate the model. A vectorized expression that accidentally creates all pairwise differences can allocate a much larger array than the intended batch.
+<details>
+<summary>Answer</summary>
 
-For linear squared loss, workers can also accumulate $X^\top X$ and $X^\top y$, then solve a combined system. With 100 features, the Gram matrix has only 10,000 entries. Forming it still costs work and can worsen conditioning relative to a direct QR or SVD approach. The algorithm should reflect both dimensions and numerical stability.
+They are $0.07$, $2.29$ and $-2.36$. Their sum is zero, as it must be at the minimum, but none of them is zero. So SGD leaves the minimum even if it starts there. If the points lay exactly on a line through the origin, all three would vanish and SGD would settle even with a constant step.
 
-## Combine Streaming Preprocessing with the Same Care
+</details>
 
-Updating a scaler changes the coordinate system in which a model's coefficients are expressed. A simple reproducible offline strategy is to estimate training means and variances in one streaming pass, freeze them, and train over transformed batches in another. Scikit-learn's StandardScaler supports incremental fitting when that first pass is needed.
+**3.** Someone lets each of ten workers train its own model to the end on a tenth of the data and averages the ten vectors $\theta$. Is this the same as training on all the data?
 
-For two groups with counts $n_a,n_b$, means $\mu_a,\mu_b$, and squared-deviation sums $M_{2,a},M_{2,b}$, let $\delta=\mu_b-\mu_a$. The merged summaries are
+<details>
+<summary>Answer</summary>
 
-$$
-\mu=\mu_a+\delta\frac{n_b}{n_a+n_b},
-\qquad
-M_2=M_{2,a}+M_{2,b}
-+\delta^2\frac{n_an_b}{n_a+n_b}.
-$$
+No, not in general. Split the three points into the first two and the last. The first worker finds $\theta=(2+6)/(1+4)=1.6$, the second $7/3=2.33$, and the average is $1.97$, not $2.07$. With many examples per worker, distributed at random, the difference is small, and the method saves a lot of communication. For a neural network it can fail completely, since two good networks may number their hidden units differently.
 
-For groups $(0,2)$ and $(4,6)$, the group means are one and five, and each squared-deviation sum is two. The combined mean is three and $M_2=2+2+16=20$, giving population variance five. Averaging the two within-group variances gives only one and misses between-group variation.
+</details>
 
-## Evaluate an Online Predictor before Incorporating Its Label
+**4.** Two workers standardize a feature. One holds the values 0 and 2, the other 4 and 6. Both report a variance of 1. What is the variance of all four values, and what should the workers have sent?
 
-In a stream, predict using information available at that time, record the outcome when it arrives, and then update the model. Updating with a label before scoring that same observation measures a more informed procedure. Delayed outcomes and repeated users can complicate both the update and the uncertainty of performance estimates.
+<details>
+<summary>Answer</summary>
 
-Click prediction also depends on which items were displayed and in what position. A click-trained score describes outcomes under that exposure process. The phone example assumes its input features already represent each query–phone pair; estimating a different ranking policy requires accounting for the information and exposure it would create.
+The mean is 3 and the variance is $(9+1+1+9)/4=5$. The variance *within* the groups says nothing about the distance *between* them. The workers should send the number of values, their sum and the sum of their squares: $2,2,4$ and $2,10,52$. Then the mean is $12/4=3$ and the variance $56/4-3^2=5$.
 
-Finally, reduce data-gradient sums consistently with the objective. Add a global regularization gradient once under the chosen normalization, rather than inadvertently multiplying it by the number of workers. Small deterministic fixtures that compare distributed summaries with a full-data calculation catch errors that a plausible-looking training curve can hide.
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+The outline and the phone shop follow the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford and Coursera. The food trucks belong to programming exercise 1, which is [solved in this repository](https://github.com/djeada/Stanford-Machine-Learning/blob/main/src/exercise_1/src/main.ipynb).

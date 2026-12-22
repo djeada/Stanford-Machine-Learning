@@ -1,230 +1,198 @@
 # Introduction to Machine Learning
-Machine Learning (ML), a subset of artificial intelligence, is the scientific study of algorithms and statistical models that computer systems use to effectively perform a specific task without using explicit instructions. It relies on patterns and inference instead. ML algorithms build a mathematical model based on sample data, known as "training data," to make predictions or decisions without being explicitly programmed to perform the task.
 
-## Types of Machine Learning
+A friend wants to sell a house of 750 square feet and asks what it is worth. You could try to write down a rule: so much for the land, so much per square foot, something off for the noisy road. You would soon be guessing the numbers. But you do have a list of 47 houses that were sold in the same town, with their sizes and prices, and the numbers you need are hidden in that list.
 
-- **Supervised learning** involves the use of labeled training data to infer a function that maps input data to the corresponding output. The goal is to learn from example input-output pairs to make accurate predictions on new data.
-- In **unsupervised learning**, the algorithm is designed to learn from plain data without any corresponding output variables to guide the learning process. This type of learning aims to identify patterns, relationships, or structures within the data.
-- **Reinforcement learning** focuses on training algorithms that learn optimal actions through trial and error. This learning method is concerned with how software agents should take actions in an environment to maximize a notion of cumulative reward.
+*Machine learning* means letting a program find such numbers from examples. We choose the general form of the rule, for example "a constant plus an amount per square foot". The program adjusts the numbers in it until the rule agrees with the examples as well as it can. The hope is that it will then also be right about houses that are not on the list, and much of this course is about when that hope is justified.
 
-## Deep Learning in Machine Learning
-Deep learning uses multiple learned transformations to build representations of inputs. A layer can combine edges into shapes or local patterns into broader features, depending on its architecture and training objective. This is a mathematical model of a task rather than a literal simulation of human reasoning. Two important architectures are:
+## What Counts as Learning
 
-- **Convolutional Neural Networks (CNNs)** are used primarily for processing data with a grid-like topology, such as images.
-- **Recurrent Neural Networks (RNNs)** are suitable for processing sequential data, such as time series or text.
+Arthur Samuel wrote a program in the 1950s that played checkers and improved by playing. He is usually credited with describing machine learning as the field of study that gives computers the ability to learn without being explicitly programmed. Tom Mitchell gave a definition in 1997 that can be checked. A program learns from *experience* E with respect to some *task* T and *performance measure* P if its performance at T, as measured by P, improves with E.
 
-### Applications and Suitability
-Deep learning is particularly useful in areas such as image and speech recognition, where the volume and complexity of data surpass the capabilities of traditional algorithms.
+For the checkers program, T is playing checkers, P is the fraction of games won, and E is the games played so far. For our friend, T is naming a price for a house, P could be the average error in dollars, and E is the list of sold houses. The definition is useful because it forces us to name all three. Without P we could not say whether anything had been learned.
 
-## Prevalence of Machine Learning
-Learning is useful when representative examples are easier to obtain than a complete set of decision rules. Its usefulness depends on the quality of those examples, the information available at prediction time, and a measurable objective. More data from a biased or outdated collection process can reinforce the wrong relationship.
+Learning is worth the trouble when examples are easier to get than rules. Nobody can write down the rules by which we recognize a handwritten 7, but collecting thousands of sevens is easy. The same is true of spoken words, of spam, and of which film you would like next. When the rule is known, as for income tax, write the rule.
 
-## Practical Applications of Machine Learning
+## House Prices: Regression
 
-- **Database Mining** is utilized in areas like internet search, understanding user behavior, medical diagnosis, and genomics.
-- **Autonomous Systems** include self-driving cars, drones, and other systems that make decisions based on data.
-- **Recognition Tasks** encompass handwriting, speech, and facial recognition.
-- **Natural Language Processing** enables machines to understand and respond to human language.
-- **Self-Customizing Programs** are used in personalized recommendation systems like those on Netflix, Amazon, and iTunes.
+Start with a list short enough for pencil and paper. These four houses are made up:
 
-## Foundational Concepts and Definitions
+| size $x$ (1000 square feet) | price $y$ (1000 dollars) |
+| --: | --: |
+| 1.0 | 200 |
+| 1.5 | 260 |
+| 2.0 | 350 |
+| 2.5 | 390 |
 
-- Arthur Samuel (1959) defined machine learning as a field of study that enables computers to learn without being explicitly programmed. His pioneering work laid the foundation for the development of algorithms that allow computers to improve their performance on tasks through experience rather than through direct programming.
-- Tom Mitchell (1997) proposed a formal definition of machine learning. According to him, a computer program is said to learn from experience E concerning task T and performance measure P if its performance on T, as measured by P, improves with experience E. This definition emphasizes the importance of measurable improvement in performance as a result of experience, framing machine learning as a process that benefits from data-driven feedback and iterative enhancement.
+The course uses a few letters throughout. The number of examples is $m$, here $4$. The input is $x$ and the *target*, the thing to be predicted, is $y$. The $i$-th example is the pair $(x^{(i)},y^{(i)})$, so $x^{(2)}=1.5$ and $y^{(2)}=260$. The bracketed number is a label and not a power. The list as a whole is the *training set*. The rule that comes out is called the *hypothesis* $h$, an old name for what most people now call the model.
 
-## Supervised Learning
-Supervised learning, a dominant approach in machine learning, focuses on using labeled datasets to train algorithms. The fitted model is then evaluated on new examples to determine how accurately it predicts; supervised training alone does not guarantee that accuracy.
-
-### House Price Prediction - Regression Example
-Consider a typical problem: predicting house prices based on their size. For instance, estimating the price of a 750 square feet house. This problem can be approached using different models:
-
-- **Linear Regression** involves using a straight line to fit the data, modeling the relationship between the dependent and independent variables.
-- **Polynomial Regression** entails fitting a curved line, such as a second-order polynomial, to better capture the complexity of the relationship between variables.
-
-![house_price_prediction](https://user-images.githubusercontent.com/37275728/201469371-44d7837e-be00-4328-a978-0a63783e08c1.png)
-
-### Tumor Size and Prognosis - Classification Example
-In a classification problem, the aim is to categorize data into discrete groups. For example, determining if a tumor is malignant based on its size is a classic classification problem.
-
-![malignant_cancer](https://user-images.githubusercontent.com/37275728/201469417-2f5449d2-62b4-4f36-8eb2-77abc4cb0adf.png)
-
-### Combining Multiple Attributes
-When considering multiple attributes, such as age and tumor size, classification becomes more intricate. We can use algorithms to draw boundaries between different classes in this multidimensional feature space.
-
-![age_vs_tumor](https://user-images.githubusercontent.com/37275728/201469444-d574fbc0-8ed9-4378-a8a4-9c8f44062199.png)
-
-## Unsupervised Learning
-Unsupervised learning, in contrast to supervised learning, uses datasets without predefined labels. The goal here is to identify patterns or structures within the data.
-
-### Clustering Algorithm Examples
-
-- **Google News** clusters similar news stories to provide users with grouped articles on the same topic.
-- **Genomics** involves classifying types of genetic expressions to understand genetic differences and similarities.
-- **Microarray Data** is used for grouping individuals based on gene expression patterns to study variations in gene activity.
-- **Computer Clusters** organize clusters to optimize performance or identify faults, improving computational efficiency.
-- **Social Network Analysis** analyzes customer data in social networks to understand relationships and interactions.
-- **Astronomical Data** classifies celestial objects based on their properties to facilitate the study of the universe.
-
-### The Cocktail Party Problem
-
-The Cocktail Party Problem is an audio processing challenge where the goal is to separate individual audio sources from a mixture of sounds. This scenario is common in environments like parties, where multiple people are talking simultaneously, and you want to isolate the speech of a single person from a recording that captures all the speakers.
-
-- The objective in the Cocktail Party Problem is to extract distinct audio signals from a complex mixture. This mixture can be influenced by factors such as room acoustics and overlapping speech, making it a challenging task.
-- A common approach to solve this problem is Blind Source Separation (BSS). The goal of BSS is to recover original audio signals (the sources) from mixed signals without knowledge about the mixing process.
-- Singular Value Decomposition (SVD) can support preprocessing or compression, but does not by itself identify the original sources. SVD decomposes a matrix, representing audio data, into three matrices that expose the fundamental structure of the data. The mathematical representation of SVD applied to a matrix $X$ (representing mixed audio signals) is:
+Take a straight line as the form of the rule. The [next note](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/02_linear_regression.md) shows how to find the best one. It is
 
 $$
-X = U \Sigma V^*
+h(x)=69+132x.
 $$
 
-Where:
+A house of 1200 square feet should therefore cost about $69+132\cdot1.2=227.4$ thousand dollars.
 
-- $X$ is the matrix of mixed signals.
-- $U$ and $V$ are orthogonal matrices.
-- $S$ is a diagonal matrix with singular values.
+Because the examples come with the right answers, this is called *supervised learning*. Because the answer is a number on a continuous scale, it is a *regression* problem.
 
-For two recorded channels, retaining both nonzero singular values reconstructs the recorded mixtures. It changes neither their information nor their source identity. Retaining fewer components can discard information, and decorrelating components is weaker than making them independent. ICA adds assumptions about independent source distributions to identify a mixing transformation, generally up to sign, scale, and permutation. The synthetic example compares known generated sources with recovered components; a convincing match requires checking their waveforms or correlations after accounting for those ambiguities.
+## Has It Learned Anything?
 
-The following executable simulation reconstructs the two recorded channels with SVD and applies ICA to the resulting sample-by-channel matrix. Each row is a time sample; each column is a channel. The plotting functions receive transposed arrays only for drawing separate curves:
+The line was chosen to fit the four houses, so its small errors on them prove little. We need houses it has not seen. Suppose two more are sold: one of 1200 square feet for 215 thousand and one of 2200 square feet for 370 thousand. The line predicts $227.4$ and $359.4$. It is off by $12.4$ and $10.6$, on average by $11.5$ thousand dollars. This average is the *mean absolute error*.
 
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-from sklearn.decomposition import FastICA
-
-# Function to perform Singular Value Decomposition
-def perform_svd(X):
-    U, S, V = np.linalg.svd(X, full_matrices=False)
-    return U, S, V
-
-# Function to plot individual signals
-def plot_individual_signals(signals, title):
-    plt.figure(figsize=(10, 4))
-    for i, signal in enumerate(signals):
-        plt.plot(signal, label=f'{title} {i+1}')
-    plt.title(title)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
-
-# Function to plot a single signal
-def plot_single_signal(signal, title):
-    plt.figure(figsize=(10, 4))
-    plt.plot(signal)
-    plt.title(title)
-    plt.tight_layout()
-    plt.show()
-
-# Generate original signals for comparison
-def generate_original_signals():
-    np.random.seed(0)
-    time = np.linspace(0, 8, 4000)
-    s1 = np.sin(2 * time)  # Signal 1 : sinusoidal signal
-    s2 = np.sign(np.sin(3 * time))  # Signal 2 : square signal
-    return np.c_[s1, s2]
-
-# Generate mixed signals for demonstration purposes
-def simulate_mixed_signals():
-    S = generate_original_signals()
-    S += 0.2 * np.random.normal(size=S.shape)  # Add noise
-    S /= S.std(axis=0)  # Standardize data
-
-    # Mixing matrix
-    A = np.array([[1, 1], [0.5, 2]])
-    X = np.dot(S, A.T)  # Generate observations
-    return X, S  # Return both mixed signals and original sources
-
-# Generate mixed and original signals
-mixed_signals, original_sources = simulate_mixed_signals()
-
-# Perform SVD on the mixed signals
-U, S, V = perform_svd(mixed_signals)
-
-# Reconstruct the signals using the top singular values
-top_k = 2  # Number of top components to use for reconstruction
-reconstructed = np.dot(U[:, :top_k], np.dot(np.diag(S[:top_k]), V[:top_k, :]))
-
-# Apply Independent Component Analysis (ICA) to separate the sources
-ica = FastICA(n_components=2, random_state=0, whiten="unit-variance")
-sources = ica.fit_transform(reconstructed)
-assert sources.shape == original_sources.shape
-np.testing.assert_allclose(reconstructed, mixed_signals, atol=1e-10)
-
-# Sum the mixed signals to represent the original combined signal
-summed_mixed_signals = mixed_signals.sum(axis=1)
-
-# Plot the summed mixed signals, reconstructed signals, and separated sources
-plot_single_signal(summed_mixed_signals, 'Summed Mixed Signals')
-plot_individual_signals(reconstructed.T, 'Reconstructed Signals')
-plot_individual_signals(sources.T, 'Separated Sources')
-```
-
-Original signal:
-
-![output](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/2aad3b3d-d26a-4f41-bd2e-790019c5725d)
-
-Reconstructed signals:
-
-![output (1)](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/a9ebcc4f-2fda-4ef1-b0b9-a2460164fe13)
-
-Separated sources:
-
-![output (2)](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/c236f845-270c-4f78-aeb4-5f6a080ac71e)
-
-## Define the Task before Choosing an Algorithm
-
-A supervised problem needs a prediction unit, inputs available for that unit, a target, and a loss. For house pricing, a row might represent one sale, the inputs might be size and location recorded before the sale, and the target might be its sale price. Including a fee calculated from the final sale price would expose information that the intended predictor would not have.
-
-Regression and classification describe target types, rather than a guarantee about an algorithm's behavior. Linear regression estimates a real-valued response. Logistic regression estimates a conditional class probability, which a threshold can turn into a discrete decision. A cluster label instead summarizes an arrangement of inputs; it is not automatically a ground-truth category.
-
-The empirical training objective averages losses over the training sample:
-
-$$
-\hat R(\theta)=\frac1m\sum_{i=1}^m
-\ell(h_\theta(x^{(i)}),y^{(i)}).
-$$
-
-The deployment objective averages losses over the population where the predictor will be used. Those averages can differ because of sampling variation, model selection, or a changed population. A train/test split estimates useful performance only when its units and available information represent that deployment problem.
-
-## Worked Calculation: Compare a Learned Rule with a Baseline
-
-Use training inputs $0,1,2,3$ with targets $1,3,5,7$. These points follow $y=1+2x$. The least-squares fitted intercept is one and slope two. At held-out inputs four and five, predictions are nine and eleven.
-
-A baseline that always predicts the training-target mean uses $(1+3+5+7)/4=4$. Its absolute test errors are five and seven, giving mean absolute error six. The learned rule has MAE zero on these constructed targets. This calculation verifies the fitting and evaluation mechanics; two noiseless test points do not establish performance for a real housing market.
+Is that good? A number like this means nothing until it is compared with something simpler. The simplest rule ignores the size and always answers with the mean training price, $(200+260+350+390)/4=300$. It is off by $85$ and $70$, on average by $77.5$. The line has learned something about size that is worth 66 thousand dollars per house.
 
 ```python
 import numpy as np
 from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error
-X_train = np.arange(4.0).reshape(-1, 1)
-y_train = np.array([1.0, 3.0, 5.0, 7.0])
-X_test = np.array([[4.0], [5.0]])
-y_test = np.array([9.0, 11.0])
-model = LinearRegression().fit(X_train, y_train)
-baseline = DummyRegressor(strategy='mean').fit(X_train, y_train)
-prediction = model.predict(X_test)
-mae = np.abs(prediction - y_test).mean()
-baseline_mae = mean_absolute_error(y_test, baseline.predict(X_test))
-np.testing.assert_allclose([model.intercept_, model.coef_[0]], [1.0, 2.0])
-np.testing.assert_allclose(mae, mean_absolute_error(y_test, prediction))
-np.testing.assert_allclose([mae, baseline_mae], [0.0, 6.0], atol=1e-12)
-print('predictions:', prediction, 'MAE:', round(mae, 12))
-print('training-mean baseline MAE:', baseline_mae)
+
+# Experience: four sold houses (made up). Size in 1000 square feet, price in $1000.
+size_train = np.array([[1.0], [1.5], [2.0], [2.5]])
+price_train = np.array([200.0, 260.0, 350.0, 390.0])
+
+# Two more houses that neither model may look at while it learns.
+size_test = np.array([[1.2], [2.2]])
+price_test = np.array([215.0, 370.0])
+
+line = LinearRegression().fit(size_train, price_train)
+baseline = DummyRegressor(strategy="mean").fit(size_train, price_train)
+
+print(f"learned rule: price = {line.intercept_:.0f} + {line.coef_[0]:.0f} * size")
+for name, model in {"line": line, "always the mean": baseline}.items():
+    guess = model.predict(size_test)
+    error = mean_absolute_error(price_test, guess)
+    print(f"{name:>15}: guesses {np.round(guess, 1)}, mean absolute error {error:.1f}")
+
+np.testing.assert_allclose([line.intercept_, line.coef_[0]], [69.0, 132.0])
+np.testing.assert_allclose(line.predict(size_test), [227.4, 359.4])
+np.testing.assert_allclose(baseline.predict(size_test), [300.0, 300.0])
+assert np.isclose(mean_absolute_error(price_test, line.predict(size_test)), 11.5)
+assert np.isclose(mean_absolute_error(price_test, baseline.predict(size_test)), 77.5)
 ```
 
-The model and baseline are fitted on exactly the same training observations. Neither uses the test targets to set its parameters. A useful comparison must also use the same test units and the same loss. Reporting training fit for one model and test fit for another would answer different questions.
+Two houses are of course far too few for a verdict. The left side of the next figure shows the real list of 47 houses from the first programming exercise, with a line and a parabola fitted to them. For the 750 square feet of our friend, the line says about 172 thousand dollars. The parabola says 170, and nothing in the data speaks for the extra bend.
 
-MAE has the target's units, while mean squared error has squared units and emphasizes large errors more strongly. For errors two and eight, MAE is five but MSE is 34. A business or scientific objective determines which behavior is appropriate; the metric should be chosen before inspecting which model wins.
+![47 houses with a fitted line and parabola, and the errors of the line and of the mean price on unseen houses](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/01_houses.svg)
 
-## What Unsupervised Structure Establishes
+For the right side, 12 of the 47 houses were hidden at random, the line was fitted to the other 35 and judged on the hidden ones. This was repeated 1000 times. The mean absolute error is 54 thousand dollars on average, against 99 thousand for always naming the mean price. Notice how wide both heaps are. With 12 test houses, a single split can make the line look twice as good or as bad as another split does.
 
-Clustering, compression, and source separation impose different assumptions on the same inputs. K-means seeks compact groups under a chosen distance. PCA seeks directions explaining squared variation. ICA seeks components under an independence model. A successful numerical optimization establishes success for that objective; the usefulness of its structure still needs a substantive interpretation or a downstream evaluation.
+Notice also that the smallest house on the list has 852 square feet. The question about 750 lies outside the data. The line answers without hesitation, as it would for a house of 10 square feet, for which it demands 73 thousand dollars. No formula warns you when you leave the range in which it was learned.
 
-In the audio example, a full-rank SVD reconstruction should match the mixtures to numerical precision. That check verifies matrix orientation and reconstruction. It does not verify source separation. ICA components must be compared with the generated sources after allowing their arbitrary order and signs. For real recordings, where the sources are unknown, evaluating recovery requires external information or a task-specific criterion.
+### The Choice of the Measure
 
-The distinction between training success and task success appears throughout machine learning. A small loss can result from a suitable model, an easy constructed example, duplicated observations, or leaked information. An implementation check should isolate arithmetic and shape errors; a separate evaluation should assess the intended task.
+We have used the mean absolute error, which is in dollars and easy to explain. The *mean squared error* averages the squares instead, and the next note uses it for fitting. The two disagree about what is bad. Errors of 2 and 8 have a mean absolute error of 5 and a mean squared error of 34. Errors of 5 and 5 have the same mean absolute error, but a mean squared error of only 25. Squaring punishes the one large miss. Which measure is right depends on what a large miss costs, and it should be decided before looking at which model wins.
+
+## Tumours: Classification
+
+A doctor takes a sample of cells from a lump in the breast, and the question is whether it is *malignant* or *benign*. The answer is no longer a number but one of two classes, and we have a *classification* problem. It is customary to write $y=1$ for malignant and $y=0$ for benign.
+
+The figure uses the Wisconsin breast cancer data that come with scikit-learn: 569 tumours, of which 212 were malignant. For each one, the nuclei of the cells were measured under a microscope.
+
+![Diagnosis against the radius of the cell nuclei, and the two classes in the plane of radius and texture](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/01_nuclei.svg)
+
+On the left, only the mean radius of the nuclei is used. (The points are shaken a little up and down so that they do not hide each other.) Large nuclei are mostly malignant, but between 14 and 16 the classes are mixed almost evenly, 45 malignant out of 91. An honest answer there is a probability. The black curve estimates it, and it comes from [logistic regression](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/06_logistic_regression.md), which despite its name is a method for classification. Cutting the curve at one half gives a decision, and it is right for 88 of 100 tumours. Always saying "benign" would be right for 63 of 100.
+
+On the right a second feature is added, the *texture*, which measures how much the gray level varies. The boundary between the classes is now a line in a plane. It is right for 89 of 100, a small gain. The full data set has 30 features, and the boundary is a flat surface in a space of 30 dimensions that nobody can draw. The mathematics does not mind.
+
+These percentages were measured on the same tumours that were used for fitting, so they are slightly flattering. And one half is a convenient place for the cut, not a sensible one. To overlook a cancer is worse than to raise a false alarm. [Note 11](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/11_machine_learning_system_design.md) returns to this.
+
+## No Labels: Clustering
+
+Now suppose that nobody has recorded the diagnoses. We have the measurements and nothing else, as in the left panel below. In *unsupervised learning* there is no $y$, and we ask whether the inputs have some structure of their own.
+
+![The same measurements without labels, split in two by k-means, and with the true diagnosis](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/01_clusters.svg)
+
+The method called [k-means](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/13_clustering.md) looks for a given number of compact groups. Asked for two, it finds those in the middle panel. The right panel shows the diagnosis, which the method never saw. The groups agree with it for 86 of 100 tumours.
+
+This is a happy case, and it is easy to read too much into it. The method was asked for two groups and would have delivered two from any data. It does not know that one of them is dangerous. Had we measured the age of the patients too, the groups might have been young and old. A cluster is a statement about distances between points, and whether it means anything has to be decided with knowledge from outside.
+
+Clustering is used where labels are missing or where the categories are not known in advance. News sites gather articles about the same event, biologists group genes that are active together, and shops group customers with similar habits.
+
+## Two Voices, Two Microphones
+
+A second kind of hidden structure appears in the *cocktail party problem*. Two people talk at the same time, and two microphones in different places record the mixture. Can we recover the voices from the recordings alone?
+
+In the simplest model each microphone hears a weighted sum. For the figure we made two signals, a sine wave $s_1$ and a square wave $s_2$ with some noise, and mixed them as
+
+$$
+x_1=s_1+s_2,
+\qquad
+x_2=0.5s_1+2s_2.
+$$
+
+If we knew the four weights, this would be two equations for two unknowns at each moment. We know only $x_1$ and $x_2$.
+
+![Two sources, their mixtures, the components from the SVD and the components from ICA](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/01_cocktail_party.svg)
+
+A first idea is to look for combinations of the recordings that are uncorrelated. The *singular value decomposition* (SVD) does this. It writes the matrix $X$ of the recordings, one row per moment and one column per microphone, as
+
+$$
+X=U\Sigma V^\top,
+$$
+
+where $U$ and $V$ have orthonormal columns and $\Sigma$ is diagonal. The columns of $U$ are uncorrelated once the mean has been removed. The third pair of panels shows them, and they are still mixtures. The reason is that being uncorrelated is a weak demand. Take two uncorrelated signals of equal strength and rotate them into each other by any angle, and they are still uncorrelated. The SVD picks one angle, and it is not the one we want. Multiplying $U$, $\Sigma$ and $V^\top$ back together returns the recordings exactly, which checks the arithmetic and separates nothing.
+
+*Independent component analysis* (ICA) settles the angle. It uses the fact that a sum of independent signals usually looks more like a bell curve than each signal does alone, and turns the components until they look as little like bell curves as possible. The last pair of panels shows the result. Each component has a correlation above $0.99$ with one of the sources.
+
+The components have come out in the opposite order. ICA cannot know which voice was the first, nor how loud it was, nor its sign, because all of these could be exchanged against the unknown weights. It also fails when more than one source has a perfectly normal distribution, since then no angle is special. In a real room, sound arrives late and with echoes, and the simple sum is no longer a good model. For our made-up signals we can compare with the truth. For a real party somebody has to listen.
+
+## Learning by Trial and Error
+
+There is a third kind of learning, which this course mentions only here. In *reinforcement learning* a program acts and receives a reward, often much later. A chess program learns only at the end whether it has won, and has to work out which of its forty moves deserved the credit. Samuel's checkers player belongs to this family.
+
+## Where Deep Learning Fits
+
+*Deep learning* is a way of building the rule $h$, and it can be used for all three kinds. The rule is a chain of many simple steps, each of which transforms the output of the one before, and all their numbers are learned together. In a network for images, the first steps often respond to edges and later ones to textures and parts of objects. Nobody asked for that. It emerged because it helped with the task.
+
+The structure of a network can reflect the structure of the data. A *convolutional* network applies the same small pattern detector everywhere in an image. *Recurrent* networks read a sequence step by step. For text they have mostly been replaced by *transformers*, in which every word can look directly at every other. Such networks need many examples and much computing. For a table with 47 rows, the straight line is the better choice. [Note 8](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/08_neural_networks_representation.md) starts with networks of a few neurons.
+
+## Before Choosing an Algorithm
+
+Most failures of machine learning have little to do with the algorithm. They are decided earlier, when somebody chooses what one row of the table is, which columns it has and where the rows come from.
+
+The columns may contain only what is known at the moment of prediction. Suppose the house data include the fee of the estate agent, which is 3% of the final price. Any method will discover that the price is the fee divided by $0.03$, and the test error will be zero. The model is worthless, because the fee is not known until the house is sold. This is called *leakage*, and a result that looks too good is its usual sign.
+
+The rows have to resemble the cases the rule will be used for. Training makes the average error over the $m$ examples small. What we care about is the average error over future cases. The two are close only if the examples are many and are drawn from the same source as the future. Prices from before a boom, or tumours from a single hospital, may not be. More rows of the wrong kind do not help. They make the wrong answer more precise.
+
+## Questions
+
+**1.** A shop wants to predict how many of its 5000 identical items it will sell in the next three months. A web service wants to decide for each account whether it has been hacked. Which kind of problem is each?
+
+<details>
+<summary>Answer</summary>
+
+The first is regression. The number of items is a whole number, but there are so many possible values, and their order and distance matter so much, that it is best treated as continuous. The second is classification with $y=1$ for hacked and $y=0$ for not hacked. Both are supervised, provided that past sales and past cases of hacking are on record.
+
+</details>
+
+**2.** One patient in a hundred has a certain disease. A company advertises a test that is right in 98% of all cases. Is this impressive?
+
+<details>
+<summary>Answer</summary>
+
+No. The rule "nobody has the disease" is right in 99% of all cases, and it finds not a single patient. Always work out the score of the simplest rule first. When one class is rare, the fraction of right answers is a poor measure, and one asks instead how many of the sick are found and how many of the alarms are true.
+
+</details>
+
+**3.** A bank predicts which customers will fail to repay a loan. One of its columns is "number of reminder letters sent". The model does extremely well on held-out customers. What will happen when it is used on new applications?
+
+<details>
+<summary>Answer</summary>
+
+It will fail. Reminder letters are sent after a customer has missed a payment, so the column contains the answer. At the time of the application it is zero for everyone. Holding out customers does not reveal the problem, because the held-out rows contain the same leak. Only asking when each value becomes known reveals it.
+
+</details>
+
+**4.** In the cocktail party figure, you add a third microphone but there are still two speakers and hardly any noise. What will the SVD of the three recordings show, and is it useful after all?
+
+<details>
+<summary>Answer</summary>
+
+Every recording is a combination of the same two signals, so the matrix $X$ has only two singular values that are clearly different from zero. The third is of the size of the noise. The SVD does not separate the voices, but it tells us how many there are and reduces three recordings to two without losing anything but noise. That is why it is a common first step before ICA.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+These notes follow the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford University and on Coursera. The definition of learning is from T. M. Mitchell, *Machine Learning*, McGraw-Hill, 1997.

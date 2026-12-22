@@ -1,427 +1,284 @@
 # Linear Regression with Multiple Variables
-Multiple linear regression extends the concept of simple linear regression to multiple independent variables. This technique models a dependent variable as a linear combination of several independent variables.
 
-- **Variables**: The model uses several variables (or features), such as house size, number of bedrooms, floors, and age.
-- $n$: Number of features (e.g., 4 in our example).
-- $m$: Number of examples (rows in data).
-- $x^i$: Feature vector of the $i^{th}$ training example.
-- $x_j^i$: Value of the $j^{th}$ feature in the $i^{th}$ training set.
+What is a bedroom worth? In the 47 houses of the first programming exercise, each additional bedroom goes with a price that is higher by 73 thousand dollars. But houses with many bedrooms are also large, and a model that sees only the bedrooms cannot tell the two apart. Put the size into the model as well, and the same data say that a further bedroom *lowers* the price by 9 thousand dollars.
 
-## Hypothesis Function
-The hypothesis in multiple linear regression combines all the features:
+Both numbers are correct, and they answer different questions. To see how, we need regression with several variables. The mathematics is that of one variable, written with matrices. What is new are the practical matters: features measured in very different units, features that overlap, and more freedom than the data can fill.
 
-$$ h_{\theta}(x) = \theta_0 + \theta_1x_1 + \theta_2x_2 + \theta_3x_3 + \theta_4x_4 $$
+## The Model
 
-For simplification, introduce $x_0 = 1$ (bias term), making the feature vector $n + 1$-dimensional.
+Each example now has $n$ features. The value of feature $j$ in example $i$ is $x_j^{(i)}$, with the example on top and the feature below. The hypothesis is
 
-$$ h_{\theta}(x) = \theta^\top x,\qquad \hat y=X\theta $$
+$$
+h_\theta(x)=\theta_0+\theta_1x_1+\theta_2x_2+\cdots+\theta_nx_n.
+$$
 
-## Cost Function
-The cost function measures the discrepancy between the model's predictions and actual values. It is defined as:
+The constant $\theta_0$ spoils the pattern, so we invent a feature $x_0$ that is always 1. Then $x$ and $\theta$ both have $n+1$ entries and
 
-$$ J(\theta_0, \theta_1, ..., \theta_n) = \frac{1}{2m} \sum_{i=1}^{m}(h_{\theta}(x^{(i)}) - y^{(i)})^2 $$
+$$
+h_\theta(x)=\theta^\top x.
+$$
 
-## Gradient Descent for Multiple Variables
-Gradient descent is employed to find the optimal parameters that minimize the cost function.
+Write the examples as the rows of a matrix $X$ with $m$ rows and $n+1$ columns, the first of them all ones. This is the *design matrix*. The vector of all predictions is $X\theta$, as in the [review of linear algebra](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/03_review_of_linear_algebra.md).
 
-```plaintext
-θ = [0] * (n + 1)
-while not converged:
-  gradient := X.T @ (X @ θ - y) / m
-  θ := θ - α * gradient
-```
+We will use four made-up flats to compute by hand:
 
-- **Simultaneous Update**: Adjust each $\theta_j$ (from 0 to n) simultaneously.
-- **Learning Rate ($\alpha$)**: Determines the step size in each iteration.
-- **Partial Derivative**: Represents the direction and rate of change of the cost function with respect to each $\theta_j$.
-
-Here is a Python code that demonstrates the gradient descent algorithm for multiple variables with mock data:
-
-```python
-import numpy as np
-
-# Mock data
-# Features (x0, x1, x2)
-X = np.array([
-    [1, 2, 3],
-    [1, 3, 4],
-    [1, 4, 5],
-    [1, 5, 6]
-])
-
-# Target values
-y = np.array([7, 10, 13, 16])
-
-# Parameters
-alpha = 0.01  # Learning rate
-num_iterations = 1000  # Number of iterations for gradient descent
-
-# Initialize theta (parameters) to zeros
-theta = np.zeros(X.shape[1])
-
-# Cost function
-def compute_cost(X, y, theta):
-    m = len(y)
-    predictions = X.dot(theta)
-    cost = (1 / (2 * m)) * np.sum((predictions - y) ** 2)
-    return cost
-
-# Gradient descent algorithm
-def gradient_descent(X, y, theta, alpha, num_iterations):
-    m = len(y)
-    cost_history = np.zeros(num_iterations)
-
-    for iteration in range(num_iterations):
-        # Compute the prediction error
-        error = X.dot(theta) - y
-
-        # Update theta values simultaneously
-        for j in range(len(theta)):
-            partial_derivative = (1 / m) * np.sum(error * X[:, j])
-            theta[j] = theta[j] - alpha * partial_derivative
-
-        # Save the cost for the current iteration
-        cost_history[iteration] = compute_cost(X, y, theta)
-
-    return theta, cost_history
-
-# Run gradient descent
-theta, cost_history = gradient_descent(X, y, theta, alpha, num_iterations)
-
-print("Optimized theta:", theta)
-print("Final cost:", cost_history[-1])
-
-# Plotting the cost function history
-import matplotlib.pyplot as plt
-
-plt.plot(range(num_iterations), cost_history, 'b')
-plt.xlabel('Number of iterations')
-plt.ylabel('Cost J')
-plt.title('Cost function history')
-plt.show()
-```
-
-- In the context of multiple variables, gradient descent adjusts each parameter theta simultaneously.
-- The cost function typically measures the difference between predicted and actual values.
-- A common cost function used in linear regression is the mean squared error.
-- The learning rate, represented by alpha, determines the step size in each iteration of gradient descent.
-- Choosing an appropriate learning rate is crucial, as too high a value can cause divergence, while too low a value can slow convergence.
-- Gradient descent involves computing the partial derivative of the cost function with respect to each parameter theta.
-- The partial derivative indicates the direction and rate of change of the cost function concerning a specific parameter.
-- In each iteration, the parameters are updated by subtracting the product of the learning rate and the partial derivative.
-- The process continues until the parameters converge, meaning changes in the cost function are minimal.
-- To visualize the convergence, the cost function value is often plotted over iterations.
-- Mock data can be used to illustrate the gradient descent process, involving features matrix X and target values vector y.
-- Initialization of parameters to zeros is a common starting point in gradient descent.
-- The prediction error is calculated as the difference between the predicted values and the actual target values.
-- Updating theta values involves iterating through each parameter and adjusting it based on the computed partial derivatives.
-- Tracking the cost function value at each iteration helps in understanding the convergence behavior.
-- The optimized theta values are obtained after the specified number of iterations or when convergence criteria are met.
-
-![Figure_1](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/8267dcbe-b7a0-43b5-932c-6b22c0562d1f)
-
-## Feature Scaling
-
-When features have different scales, gradient descent may converge slowly.
-
-- **Example**: If $x_1$ = size (0 - 2000 feet) and $x_2$ = number of bedrooms (1-5), the cost function contours become skewed, leading to a longer path to convergence.
-- **Solution**: Scale the features to have comparable ranges.
-
-![feature_scaling](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/feature_scaling.png)
-
-Here is the Python code that focuses on feature scaling using mock data:
-
-```python
-import numpy as np
-
-# Mock data
-# Features (x0, x1, x2)
-X = np.array([
-    [1, 2000, 3],
-    [1, 1600, 4],
-    [1, 2400, 2],
-    [1, 3000, 5]
-])
-
-# Function to perform feature scaling
-def feature_scaling(X):
-    # Exclude the first column (intercept term)
-    X_scaled = X.astype(float)
-    for i in range(1, X.shape[1]):
-        mean = np.mean(X[:, i])
-        std = np.std(X[:, i])
-        X_scaled[:, i] = (X[:, i] - mean) / (std if std > 0 else 1.0)
-    return X_scaled
-
-# Apply feature scaling
-X_scaled = feature_scaling(X)
-
-print("Original Features:\n", X)
-print("Scaled Features:\n", X_scaled)
-```
-
-- In the context of implementing feature scaling in Python, one would first compute the mean and standard deviation of each feature.
-- The next step involves adjusting each feature value by subtracting the mean and dividing by the standard deviation.
-- This transformation ensures that each feature contributes equally to the cost function, facilitating faster and more stable convergence of gradient descent.
-- The feature scaling process is crucial for algorithms that rely on distance measurements, such as gradient descent, as it helps in achieving better performance and accuracy.
-- By scaling features appropriately, one can prevent the gradient descent algorithm from being dominated by features with larger scales, ensuring a more balanced optimization process.
-
-## Mean Normalization
-
-Adjust each feature $x_i$ by subtracting the mean and dividing by the range (max - min).
-
-![mean_normalization](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/mean_normalization.png)
-
-Transforms the features to have approximately zero mean, aiding in faster convergence.
-
-Below is the Python code that demonstrates mean normalization using mock data:
-
-```python
-import numpy as np
-
-# Mock data
-# Features (x0, x1, x2)
-X = np.array([
-    [1, 2000, 3],
-    [1, 1600, 4],
-    [1, 2400, 2],
-    [1, 3000, 5]
-])
-
-# Function to perform mean normalization
-def mean_normalization(X):
-    # Exclude the first column (intercept term)
-    X_normalized = X.copy()
-    for i in range(1, X.shape[1]):
-        mean = np.mean(X[:, i])
-        min_val = np.min(X[:, i])
-        max_val = np.max(X[:, i])
-        X_normalized[:, i] = (X[:, i] - mean) / (max_val - min_val)
-    return X_normalized
-
-# Apply mean normalization
-X_normalized = mean_normalization(X)
-
-print("Original Features:\n", X)
-print("Mean Normalized Features:\n", X_normalized)
-```
-
-- The purpose of mean normalization is to transform the features so that they have approximately zero mean, which aids in faster convergence of optimization algorithms like gradient descent.
-- When features have different scales, optimization algorithms may converge slowly or get stuck in local minima. Mean normalization helps to bring all features to a similar scale.
-- In the process of mean normalization, for each feature, the mean value is first calculated.
-- Next, the range of the feature is determined by subtracting the minimum value from the maximum value.
-- Each feature value is then adjusted by subtracting the mean and dividing by the range. This results in features with values centered around zero.
-- Mean normalization is particularly useful for algorithms that are sensitive to the scale of input features, such as gradient descent.
-- By ensuring that features have similar scales, mean normalization prevents features with larger scales from dominating the learning process.
-- The transformed features, having approximately zero mean, contribute to a more balanced and efficient optimization process.
-- In Python we are iterating over each feature, computing the mean, minimum, and maximum values, and applying the normalization formula.
-- This preprocessing step is crucial for improving the performance of machine learning models, especially those relying on distance measurements or gradient-based optimization.
-
-## Learning Rate $\alpha$
-
-- **Monitoring**: Plot $\min J(\theta)$ against the number of iterations to observe how $J(\theta)$ decreases.
-- **Signs of Proper Functioning**: $J(\theta)$ should decrease with every iteration.
-- **Iterative Adjustment**: Avoid hard-coding iteration thresholds. Instead, use results to adjust future runs.
-
-![min_cost_function](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/min_cost_function.png)
-
-## Automatic Convergence Tests
-
-- **Goal**: Determine if $J(\theta)$ changes by a small enough threshold, indicating convergence.
-- **Challenge**: Choosing an appropriate threshold can be difficult.
-- **Indicator of Incorrect $\alpha$**: If $J(\theta)$ increases, it suggests the need for a smaller learning rate.
-
-![alpha_big](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/alpha_big.png)
-
-- **Adjusting $\alpha$**: If the learning rate is too high, you might overshoot the minimum. Conversely, if $\alpha$ is too small, convergence becomes inefficiently slow.
-
-![alpha_small](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/alpha_small.png)
-
-## Features and Polynomial Regression
-
-- **Polynomial Regression**: An advanced form of linear regression where the relationship between the independent variable $x$ and the dependent variable $y$ is modeled as an $n^{th}$ degree polynomial.
-- **Application**: Can fit data better than simple linear regression by capturing non-linear relationships.
-- **Consideration**: Balancing between overfitting (too complex model) and underfitting (too simple model).
-
-![polynomial_regression](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/polynomial_regression.png)
-
-## Normal Equation
-
-- **Normal Equation**: Provides an analytical solution to the linear regression problem.
-- **Alternative to Gradient Descent**: Unlike the iterative nature of gradient descent, the normal equation solves for $\theta$ directly.
-
-### Procedure
-
-- $\theta$ is an $n+1$ dimensional vector.
-- The cost function $J(\theta)$ takes $\theta$ as an argument.
-- Minimize $J(\theta)$ by setting its partial derivatives with respect to $\theta_j$ to zero and solving for each $\theta_j$.
-
-### Example
-
-- The illustrated data have $m=4$ examples and $n=4$ features. With an intercept, X has five columns and at most rank four, so its Gram matrix is singular.
-- Add an extra column $x_0$ (bias term) to form an $[m \times n+1]$ matrix (design matrix X).
-- Construct a $[m \times 1]$ column vector $y$.
-- If X has full column rank, its least-squares coefficients have the following analytic expression. The illustrated four-row, five-column matrix instead needs a rank-aware least-squares solution:
-
-$$ \theta = (X^TX)^{-1}X^Ty $$
-
-![normal_eq_table](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/normal_eq_table.png)
-![normal_eq_matrix](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/normal_eq_matrix.png)
-
-The computed $\theta$ values minimize the cost function for the given training data.
-
-Here is the Python code that uses the provided data to solve for $\theta$ using the normal equation, and then plots the solution:
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-
-# Given data
-# Features (x0, x1, x2, x3, x4)
-X = np.array([
-    [1, 2104, 5, 1, 45],
-    [1, 1416, 3, 2, 40],
-    [1, 1534, 3, 2, 30],
-    [1, 852, 2, 1, 36]
-])
-
-# Target values
-y = np.array([460, 232, 315, 178])
-
-# Normal equation: theta = (X^T * X)^-1 * X^T * y
-def normal_equation(X, y):
-    theta = np.linalg.lstsq(X, y, rcond=None)[0]
-    return theta
-
-# Calculate theta using the normal equation for multivariable regression
-theta = normal_equation(X, y)
-print("Calculated theta values for multivariable regression:", theta)
-
-# Using the first feature (size) for plotting the regression line
-sizes = X[:, 1]
-predicted_prices = X.dot(theta)
-
-# Plotting the regression line for multivariable regression
-plt.scatter(sizes, y, color='red', label='Actual Prices')
-plt.plot(sizes, predicted_prices, color='blue', label='Predicted Prices', linestyle='--')
-plt.xlabel('Size (square feet)')
-plt.ylabel('Price ($1000)')
-plt.title('House Prices vs. Size (Multivariable Regression)')
-plt.legend()
-plt.show()
-
-# Simple Linear Regression with size as the only feature
-X_simple = X[:, [0, 1]]  # Only intercept term and size feature
-theta_simple = normal_equation(X_simple, y)
-
-# Predicting using the model with only size
-predicted_prices_simple = X_simple.dot(theta_simple)
-
-# Sorting the data by size for a proper line plot
-sorted_indices = X[:, 1].argsort()
-sizes_sorted = sizes[sorted_indices]
-y_sorted = y[sorted_indices]
-predicted_prices_sorted = predicted_prices_simple[sorted_indices]
-
-# Plotting the regression line with size as the only feature
-plt.scatter(sizes, y, color='red', label='Actual Prices')
-plt.plot(sizes_sorted, predicted_prices_sorted, color='blue', label='Predicted Prices', linestyle='--')
-plt.xlabel('Size (square feet)')
-plt.ylabel('Price ($1000)')
-plt.title('House Prices vs. Size (Simple Linear Regression)')
-plt.legend()
-plt.show()
-
-print("Calculated theta values for simple linear regression:", theta_simple)
-```
-
-- To implement the normal equation, the transpose of the design matrix $X$ is first computed. This step involves swapping the rows and columns of $X$.
-- Next, the product of the transpose of $X$ and $X$ is calculated, resulting in a square matrix.
-- The inverse expression requires full column rank. The displayed dataset does not satisfy that condition, so the code uses an SVD-based least-squares solver instead of attempting that inverse.
-- The solver returns a minimum-norm coefficient vector among the least-squares minimizers. With fewer rows than columns, that numerical choice does not make the individual feature coefficients identifiable.
-- Using the calculated $\theta$ values, predictions can be made by multiplying the design matrix $X$ by $\theta$.
-- Comparing predictions with the fitted training targets checks the fit. Predictive validation requires separate observations; drawing connected fitted values against size alone also does not represent a one-variable response curve when other predictors vary.
-- In the given example, the design matrix $X$ includes an intercept term and features such as size, number of bedrooms, number of floors, and age of the house. The target vector $y$ represents house prices.
-- The normal equation provides a straightforward solution for linear regression problems, especially when the number of features is relatively small. It eliminates the need for tuning hyperparameters like the learning rate and avoids the iterative nature of gradient descent.
-- However, for datasets with a large number of features, the normal equation can become computationally impractical due to the matrix inversion step.
-
-![output(5)](https://github.com/djeada/Stanford-Machine-Learning/assets/37275728/fad034dc-1e3f-4865-af0c-a7ec12be9e3b)
-
-
-## Gradient Descent vs Normal Equation
-
-Comparing these two methods helps understand their practical applications:
-
-| Aspect | Gradient Descent | Normal Equation |
-| ------ | ---------------- | --------------- |
-| Learning Rate | Requires selecting a learning rate | No learning rate needed |
-| Iterations | Numerous iterations needed | Direct computation without iterations |
-| Efficiency | Works well for large $n$ (even millions) | Becomes slow for large $n$ |
-| Use Case | Preferred for very large feature sets | Ideal for smaller feature sets |
-
-Understanding when to use polynomial regression, and choosing between gradient descent and the normal equation, is crucial in developing efficient and effective linear regression models.
-
-## Worked Calculation: Scaling, Fitting, and Returning to Original Units
-
-Consider two features with four observations:
-
-| First feature | Second feature | Target |
-|---:|---:|---:|
+| bedrooms $x_1$ | size $x_2$ (100 square feet) | price $y$ (10 thousand dollars) |
+| --: | --: | --: |
 | 1 | 10 | 10 |
 | 2 | 10 | 12 |
 | 1 | 20 | 15 |
 | 2 | 20 | 17 |
 
-The targets follow $y=3+2x_1+0.5x_2$. Training means are $(1.5,15)$ and standard deviations with denominator m are $(0.5,5)$. Standardized rows are $(-1,-1),(1,-1),(-1,1),(1,1)$.
+The prices follow $y=3+2x_1+0.5x_2$ exactly, so we know what the answer should be.
 
-The columns of this standardized design, including its intercept, are orthogonal. Since $x_1=1.5+0.5z_1$ and $x_2=15+5z_2$, the same prediction rule is
+## The Gradient
+
+The cost is the same as before,
 
 $$
-y=3+2(1.5+0.5z_1)+0.5(15+5z_2)
-=13.5+z_1+2.5z_2.
+J(\theta)=\frac1{2m}\sum_{i=1}^m\left(h_\theta(x^{(i)})-y^{(i)}\right)^2=\frac1{2m}\Vert X\theta-y\Vert^2.
 $$
 
-Thus a slope of 2.5 on the standardized second feature is a slope of $2.5/5=0.5$ in its original units. The corresponding original intercept is $13.5-(1.5)(2)-(15)(0.5)=3$.
+If $\theta_j$ grows by a little, the prediction for example $i$ grows by $x_j^{(i)}$ times as much. The chain rule gives
+
+$$
+\frac{\partial J}{\partial\theta_j}=\frac1m\sum_{i=1}^m\left(h_\theta(x^{(i)})-y^{(i)}\right)x_j^{(i)}.
+$$
+
+For $j=0$ the last factor is 1 and we recover the old formula for the intercept. The sum is the inner product of column $j$ of $X$ with the vector of errors. Doing this for all columns at once is a multiplication by $X^\top$:
+
+$$
+\nabla J(\theta)=\frac1mX^\top(X\theta-y).
+$$
+
+Gradient descent is then one line, $\theta:=\theta-\frac\alpha mX^\top(X\theta-y)$. Because the whole vector $\theta$ is replaced at once, all parameters are updated together, as they should be.
+
+For the flats at $\theta=(0,0,0)$ the errors are $-10,-12,-15,-17$. Their mean is $-13.5$. Weighted with the bedrooms, the mean is $-(10+24+15+34)/4=-20.75$. Weighted with the size, it is $-(100+120+300+340)/4=-215$. The gradient is $(-13.5,-20.75,-215)$. Look at the last entry. The size gets a ten times larger push than the bedrooms, although the parameter we are looking for is smaller. The cause is the unit of the size, and it makes gradient descent miserable.
+
+## Feature Scaling
+
+How miserable? For these data gradient descent diverges if $\alpha$ is above $0.0079$. With $\alpha=0.007$ it takes 16 034 steps until all three parameters are correct to $0.01$. After 1000 steps it stands at $(1.52,2.44,0.55)$ instead of $(3,2,0.5)$.
+
+The left panel below shows why. (To draw in two dimensions, the mean was subtracted from every column, which removes the constant.) The cost is a hundred times more curved in the direction of $\theta_2$ than in the direction of $\theta_1$. A step that is short enough for the steep direction is hopelessly short for the flat one.
+
+![Gradient descent zigzags in a narrow valley with raw features and goes straight to the minimum with standardized ones](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/04_feature_scaling.svg)
+
+The cure is to measure every feature in its own natural unit. Subtract the mean $\mu_j$ of the feature and divide by its standard deviation $s_j$:
+
+$$
+z_j=\frac{x_j-\mu_j}{s_j}.
+$$
+
+This is called *standardizing*. For the flats the means are $1.5$ and $15$ and the standard deviations $0.5$ and $5$. The four rows become $(-1,-1),(1,-1),(-1,1),(1,1)$. The valley turns into a round bowl. In fact $\frac1mZ^\top Z$, where $Z$ now has the column of ones and the two scaled features, is the identity matrix. With $\alpha=1$ the first step from zero lands at
+
+$$
+\theta=\frac14Z^\top y=(13.5,1,2.5),
+$$
+
+which is the exact minimum. Instead of 16 000 steps we need one. Real data are never this obliging, because real features are correlated, but the gain is usually large.
+
+### Back to the Original Units
+
+The new parameters belong to the new features. To translate, put the definition of $z$ into the model:
+
+$$
+13.5+1\cdot\frac{x_1-1.5}{0.5}+2.5\cdot\frac{x_2-15}{5}=3+2x_1+0.5x_2.
+$$
+
+In general, a slope is divided by $s_j$, and the constant is reduced by the sum of these slopes times the means. Scaling changes the walk and not the destination. Least squares gives the same predictions with or without it. (This is no longer true once we add a penalty on the size of the parameters, as in the note on [regularization](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/07_regularization.md).)
 
 ```python
 import numpy as np
 from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-X = np.array([[1.0, 10.0], [2.0, 10.0], [1.0, 20.0], [2.0, 20.0]])
-y = np.array([10.0, 12.0, 15.0, 17.0])
-mean, scale = (X.mean(axis=0), X.std(axis=0))
-Z = (X - mean) / scale
-design = np.column_stack([np.ones(len(X)), Z])
-theta = np.linalg.lstsq(design, y, rcond=None)[0]
-raw_slopes = theta[1:] / scale
-raw_intercept = theta[0] - mean @ raw_slopes
-pipeline = make_pipeline(StandardScaler(), LinearRegression()).fit(X, y)
+
+# Bedrooms, size in 100 square feet, and price in $10 000 of four made-up flats.
+flats = np.array([[1.0, 10.0], [2.0, 10.0], [1.0, 20.0], [2.0, 20.0]])
+price = np.array([10.0, 12.0, 15.0, 17.0])
+
+
+def descend(X, alpha, steps):
+    theta = np.zeros(X.shape[1])
+    for _ in range(steps):
+        theta = theta - alpha * X.T @ (X @ theta - price) / len(price)
+    return theta
+
+
+def with_ones(x):
+    return np.column_stack([np.ones(len(x)), x])
+
+
+mean, scale = flats.mean(axis=0), flats.std(axis=0)
+raw = descend(with_ones(flats), alpha=0.007, steps=1000)
+theta = descend(with_ones((flats - mean) / scale), alpha=1.0, steps=1)
+print("raw features,    1000 steps:", raw.round(3))
+print("scaled features,    1 step: ", theta.round(3))
+
+# Back to bedrooms and square feet: divide the slopes, then correct the constant.
+slopes = theta[1:] / scale
+constant = theta[0] - slopes @ mean
+print(f"price = {constant:.1f} + {slopes[0]:.1f} * bedrooms + {slopes[1]:.1f} * size")
+
+# A new flat is scaled with the old mean and scale, which is what a pipeline does.
 new = np.array([[3.0, 30.0]])
-manual = theta[0] + (new - mean) / scale @ theta[1:]
+by_hand = theta[0] + (new - mean) / scale @ theta[1:]
+pipeline = make_pipeline(StandardScaler(), LinearRegression()).fit(flats, price)
+print("new flat:", by_hand, "pipeline:", pipeline.predict(new))
+
 np.testing.assert_allclose(theta, [13.5, 1.0, 2.5])
-np.testing.assert_allclose([raw_intercept, *raw_slopes], [3.0, 2.0, 0.5])
-np.testing.assert_allclose(pipeline.predict(new), manual)
-np.testing.assert_allclose(manual, [24.0])
-np.testing.assert_allclose(pipeline.named_steps['standardscaler'].mean_, mean)
-print('scaled coefficients:', theta)
-print('raw coefficients:', np.r_[raw_intercept, raw_slopes], 'new prediction:', manual)
+np.testing.assert_allclose([constant, *slopes], [3.0, 2.0, 0.5])
+np.testing.assert_allclose(by_hand, [24.0])
+np.testing.assert_allclose(pipeline.predict(new), by_hand)
+assert abs(raw - [3.0, 2.0, 0.5]).max() > 0.1  # 1000 raw steps are not enough
 ```
 
-For a new row $(3,30)$, retain the training means and scales. Its standardized features are $(3,3)$, giving $13.5+3+7.5=24$. Re-estimating a mean or scale from that single new row would define a different transformation and destroy the fitted rule.
+### Mistakes That Are Easy to Make
 
-## Scaling Requires Floating-Point Storage
+A new flat has to be scaled with the mean and standard deviation *of the training set*. For three bedrooms and 3000 square feet, $z=(3,3)$ and the price is $13.5+3+7.5=24$. The numbers $\mu_j$ and $s_j$ are part of the model and must be stored with it. The pipeline of scikit-learn does this. It also makes sure, when the model is judged on held-out data, that those data have no influence on the scaling.
 
-If the feature array contains integers, copying it preserves integer storage. Assigning standardized values into that copy truncates fractional results. Converting to floating point before assignment is therefore part of the algorithm, rather than a presentation preference. A constant column has standard deviation zero and needs explicit treatment; an intercept column should be kept separate from feature scaling.
+The column of ones must not be scaled. Its standard deviation is zero, and so is that of any feature that happens to be constant.
 
-The scikit-learn pipeline fits its scaler and regression only on the supplied training set. During prediction it applies the retained scaler. During cross-validation, fitting the entire pipeline separately in each fold keeps the validation rows out of the means, scales, and coefficient estimates.
+The course divides by the range, largest minus smallest value, or by the standard deviation. Either will do, since we only want the features to be of similar size. For sizes of $2000,1600,2400$ and $3000$ the mean is $2250$ and the range $1400$, and the first version gives $-0.18,-0.46,0.11,0.54$. If you write these numbers into an integer NumPy array, they are cut to whole numbers and all four become zero. Convert to floating point first.
 
-## Feature Expansion and Identifiability Are Separate Choices
+## Choosing the Learning Rate
 
-A polynomial model such as $\theta_0+\theta_1x+\theta_2x^2$ is nonlinear in x but remains linear in its coefficients. It is ordinary linear regression on an expanded design. Adding powers can represent curvature, but can also make columns strongly correlated or create more columns than independent observations.
+Now the real houses, with size and bedrooms standardized. The features have a correlation of $0.56$, so the bowl is not round, but nearly.
 
-The earlier example with features $(2,3),(3,4),(4,5),(5,6)$ has $x_2=x_1+1$. Its intercept and two slopes are therefore not separately identifiable. More optimization iterations can improve its fitted predictions, but cannot choose a unique scientific contribution for each redundant feature. The independent two-feature table above avoids that dependence and makes the scaling calculation fully checkable.
+![Cost against iterations for six learning rates](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/04_learning_rate.svg)
+
+This plot of $J$ against the number of iterations is the best diagnostic tool we have. The cost must fall in every step. If it falls slowly and steadily, as for $0.01$, the learning rate is too small. If it grows, $\alpha$ is too large, or there is a mistake in the gradient. The usual advice is to try values that grow roughly threefold, $0.01,0.03,0.1,0.3,1$, and to take one a little below the first that fails.
+
+Watch the red curve for a moment. With $\alpha=1.35$ the cost drops from $65\thinspace592$ to $14\thinspace433$ and then to $9127$, faster than for $\alpha=0.1$. From the next step on it rises, and after ten steps it stands at $32\thinspace974$. One direction of the bowl is a little too steep for this step, and the error in it, small at first, grows by a constant factor each time.
+
+For two standardized features with correlation $\rho$ the curvatures are $1$, $1+\rho$ and $1-\rho$. The largest is $1.56$, so the limit is $\alpha=2/1.56=1.28$. Without scaling, the limit for these houses would be $4\cdot10^{-7}$.
+
+An automatic test may stop the walk when the cost falls by less than, say, a thousandth of a percent in a step. The right threshold is hard to guess. In a flat valley the cost changes little long before the parameters have settled, so look at the curve as well.
+
+## The Normal Equation
+
+As with one variable, we can also go straight to the minimum. There the gradient is zero, $X^\top(X\theta-y)=0$. Therefore
+
+$$
+X^\top X\theta=X^\top y,
+\qquad\text{or}\qquad
+\theta=(X^\top X)^{-1}X^\top y
+$$
+
+if the inverse exists. A zero gradient could also mean a maximum or a saddle, but not here. The second derivatives form the matrix $H=\frac1mX^\top X$, and for any vector $v$ we have $v^\top Hv=\frac1m\Vert Xv\Vert^2\ge0$. The cost curves upwards, or is level, in every direction.
+
+For the flats the system is
+
+```math
+\begin{bmatrix}4&6&60\\6&10&90\\60&90&1000\end{bmatrix}\theta
+=\begin{bmatrix}54\\83\\860\end{bmatrix},
+```
+
+and $\theta=(3,2,0.5)$ solves it. The first row reads $12+12+30=54$. No learning rate, no iterations and no scaling were needed.
+
+### Which One to Use
+
+The price of the normal equation is the matrix. To form $X^\top X$ takes about $mn^2$ operations and to solve the system about $n^3$. For a hundred features this is nothing. For $n=10\thinspace000$ the matrix alone fills 800 megabytes, and ten times as many features cost a thousand times as much work in the solution. A step of gradient descent costs only about $mn$. The course puts the changeover at roughly ten thousand features, and that is still a fair guide.
+
+For small and medium tables, then, use a direct method. In practice this means a library, and the library does not form $X^\top X$, for reasons given in the [linear algebra note](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/03_review_of_linear_algebra.md). `LinearRegression` in scikit-learn works on $X$ itself, so it needs no scaling, and it treats the intercept separately, so do not add a column of ones. For very many examples or features there is `SGDRegressor`, a relative of our gradient descent that looks at one example at a time and does need scaled features. And for models without such a formula, which is most of them, gradient descent is what remains.
+
+## What a Bedroom Is Worth
+
+Fitting the 47 houses with size and bedrooms gives, in dollars,
+
+$$
+h_\theta(x)=89\thinspace598+139.21\cdot\text{size}-8738\cdot\text{bedrooms}.
+$$
+
+A house of 1650 square feet with 3 bedrooms should cost $293\thinspace081$ dollars. Now to the odd minus sign.
+
+![Price against bedrooms alone, and with the influence of size removed from both](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/04_bedrooms.svg)
+
+The left panel ignores the size. More bedrooms go with higher prices, by 73 thousand dollars each, mostly because houses with more bedrooms are larger. For the right panel, the size was used to predict the bedrooms and also to predict the price, and what was left of both is plotted. A point on the right side has more bedrooms than usual *for its size*. The slope in this plot is exactly the $-8.7$ thousand dollars of the full model.
+
+So a parameter in multiple regression is the effect of one feature while the others stay fixed. Another bedroom in the same space means smaller rooms, and buyers may not like that. Whenever a feature is added or removed, the meaning of all the other parameters changes.
+
+And do not make too much of the 9 thousand. The points on the right scatter widely. The usual estimate of the uncertainty of this slope, its *standard error*, is 15 thousand dollars, larger than the slope. The data are compatible with a bedroom that is worth nothing, or something, at a given size. A fitted number always comes with a sign, even if the data cannot decide it.
+
+## More Parameters Than Houses
+
+The course introduces the normal equation with this table:
+
+| size | bedrooms | floors | age | price (1000 dollars) |
+| --: | --: | --: | --: | --: |
+| 2104 | 5 | 1 | 45 | 460 |
+| 1416 | 3 | 2 | 40 | 232 |
+| 1534 | 3 | 2 | 30 | 315 |
+| 852 | 2 | 1 | 36 | 178 |
+
+It shows nicely how to set up $X$, but the formula cannot be applied to it. There are four houses and, with the constant, five parameters. The rank of $X$ is at most 4, so the $5\times5$ matrix $X^\top X$ is singular. Many parameter vectors fit the four prices perfectly. The shortest of them, which `lstsq` returns, is
+
+$$
+\theta=(188.4,0.39,-56.1,-93.0,-3.7).
+$$
+
+It claims that an extra floor lowers the price by 93 thousand dollars. The errors are zero and the model is worthless. There are two common reasons for a singular $X^\top X$. Either there are too few examples for the number of features, or some features repeat each other, like the size in square feet and in square metres. Remove features, find more examples, or add the penalty of [note 7](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/07_regularization.md), which makes the solution unique.
+
+## Curves from a Linear Model
+
+"Linear" refers to the parameters. Nothing stops us from inventing features. With $x_1=x$, $x_2=x^2$ and $x_3=x^3$, the same formulas fit
+
+$$
+h_\theta(x)=\theta_0+\theta_1x+\theta_2x^2+\theta_3x^3,
+$$
+
+which is *polynomial regression*. Other functions work as well, for example $\sqrt x$, or the product of the width and the depth of a plot. Scaling now becomes a necessity. For a size of 1000, the cube is a billion.
+
+New features cost nothing to invent, and so it is easy to add too many.
+
+![Polynomials of degree 1, 2 and 8 for the houses, and their errors on fitted and on left-out houses](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/04_polynomials.svg)
+
+The degree 8 curve on the left bends down between 3500 and 4200 square feet, where there are two houses, and then shoots up to catch the last one. On the right, the gray line is the root mean square error on the houses used for the fit. It can only go down, from $64.2$ to $58.2$ thousand dollars, since each polynomial contains all the lower ones. For the red line each house was predicted from the other 46. The straight line scores $67.1$, the degree 8 polynomial $518$. Almost all of that comes from the largest house, which the curve misses wildly as soon as it is not allowed to see it.
+
+The red line does not rise smoothly. Degree 6 even has the lowest value, $63.9$. With 47 houses such a small difference is mostly luck, and nobody should prefer a sixth-degree polynomial on this evidence. The simplest model that does about as well as the best is the sensible choice, and here that is the straight line. How to make this decision with care is the topic of [note 10](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/10_applying_machine_learning_advice.md).
+
+## Questions
+
+**1.** A colleague standardizes the training data with their means, and new data with the means of the new data. What price does the model of the four flats give to a new flat with 3 bedrooms and 3000 square feet if it comes alone?
+
+<details>
+<summary>Answer</summary>
+
+The mean of a single flat is the flat itself, so $z=(0,0)$ and the prediction is $13.5$, the average training price, instead of $24$. (The standard deviation is zero as well, so a careless program would divide by zero.) Every flat that comes alone gets this price. With larger batches the mistake is harder to see: the price of a flat then depends on which other flats happen to be in the same batch.
+
+</details>
+
+**2.** With standardized features the 47 houses give $\theta=(340.413,109.448,-6.578)$ in thousands of dollars. The means are $2000.68$ square feet and $3.1702$ bedrooms, the standard deviations $786.20$ and $0.75284$. Predict the price of 1650 square feet with 3 bedrooms. What does the first parameter mean?
+
+<details>
+<summary>Answer</summary>
+
+The features are $z_1=(1650-2000.68)/786.20=-0.4460$ and $z_2=(3-3.1702)/0.75284=-0.2261$. The price is $340.413-109.448\cdot0.4460+6.578\cdot0.2261=293.08$, the same as in the original units.
+
+The first parameter is the prediction for $z=0$, a house of average size and with an average number of bedrooms. This is the mean price. The intercept in the original units, 90 thousand dollars, is the price of a house without size and without bedrooms and means nothing.
+
+</details>
+
+**3.** Two standardized features have the correlation $0.99$. What is the largest learning rate, and how many steps with $\alpha=1$ reduce the error in the flattest direction by a factor of 100? Would further scaling help?
+
+<details>
+<summary>Answer</summary>
+
+The curvatures are $1.99$, $1$ and $0.01$. The limit is $2/1.99=1.005$. With $\alpha=1$ the error in the flat direction is multiplied by $0.99$ in each step, and $0.99^k=0.01$ gives $k=458.2$, so 459 steps.
+
+Scaling does not help. It makes the features equally long but does not change the angle between them. The flat direction is $\theta_1-\theta_2$: raise one parameter, lower the other, and the predictions hardly change. Replacing the features by their sum and difference, scaled again, would help. So would dropping one of them.
+
+</details>
+
+**4.** You add a feature and the training cost falls. Is the feature useful? What if the feature is the last digit of the house number?
+
+<details>
+<summary>Answer</summary>
+
+You cannot tell. The old model is a special case of the new one, with the new parameter set to zero, so the minimum cannot rise. It falls even for the last digit of the house number, because in a finite sample no column is exactly uncorrelated with the errors. Judge the feature by predictions for houses that were not used in the fit.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+These notes follow the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford University and on Coursera. The table of four houses is from the lectures, and the 47 houses are from the first programming exercise.

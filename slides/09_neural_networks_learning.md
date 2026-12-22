@@ -1,296 +1,303 @@
-# Neural Networks: Learning and Classification
+# Neural Networks: Learning
 
-Learning minimizes an explicit loss over network parameters. Forward propagation calculates predictions; backpropagation applies the chain rule to calculate derivatives of that loss. An optimizer then uses those derivatives to update weights and biases. Keeping these operations separate makes their shapes, objective conventions, and implementation checks easier to follow.
+The network from the [previous note](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/08_neural_networks_representation.md) reads handwritten digits with 10 285 weights. Somebody had to find them. We know how to improve weights: compute the slope of the cost in every direction and take a step downhill. But where do 10 285 slopes come from?
 
-## Classification Problems in Neural Networks
+One could nudge each weight a little up and a little down and watch the cost. That takes 20 570 passes through the data for a single step. *Backpropagation* gets all slopes from one pass forward and one pass backward. It is the chain rule, organized so that nothing is computed twice. We first do it by hand on a network with nine weights, then derive it, and then let it learn.
 
-- **Training Set Representation:** Typically represented as $\{(x^1, y^1), (x^2, y^2), ..., (x^n, y^n)\}$, where $x^i$ is the $i^{th}$ input and $y^i$ is the corresponding target output.
-- $L$: Total number of layers in the network.
-- $s_l$: Number of units (excluding the bias unit) in layer $l$.
+The notation is that of the previous note. Layer $l$ has $s_l$ units with scores $z^{(l)}$ and activations $a^{(l)}=g(z^{(l)})$, and $z^{(l+1)}=\Theta^{(l)}a^{(l)}$ after the constant $a_0^{(l)}=1$ has been added.
 
-### Example Network Architecture
+## The cost
 
-![Example of Multi-Layer Neural Network](https://user-images.githubusercontent.com/37275728/201518449-ec13fac4-0716-4131-8e5e-f0405ce075a5.png)
-
-In the illustrated network:
-
-- There are 4 layers ($L=4$).
-- The first layer ($s_1$) has 3 units.
-- The second and third layers ($s_2$, $s_3$) each have 5 units.
-- The fourth layer ($s_4$) has 4 units.
-
-## Binary Classification
-
-In binary classification, the neural network predicts a single output which can take one of two possible values (often represented as 0 or 1). Characteristics of binary classification in neural networks include:
-
-- **Single Output Node:** The final layer produces a real number value, interpreted as a probability or classification decision.
-- **Output Representation:** $k = 1$ (one output class) and $s_L = 1$ (one unit in the output layer).
-
-## Multi-class Classification
-
-Multi-class classification extends the network's capability to differentiate between multiple classes. Here, the target output $y$ is a vector representing the probability of each class. Characteristics include:
-
-- **Multiple Output Classes:** $k$ distinct classifications are represented.
-- **Output Vector:** The output $y$ is a $k$-dimensional vector of real numbers, where each element corresponds to a class.
-- **Layer Configuration:** The output layer has $s_L = k$ units, each corresponding to one of the $k$ classes.
-
-## Learning Process
-
-The learning process in neural networks involves:
-
-1. **Cost Function:** A generalization of the logistic regression cost function, which sums the error over all output units and classes. This function quantifies the difference between predicted and actual values.
-2. **Gradient Computation:** Employing the chain rule to calculate the partial derivatives of the cost function with respect to each network parameter.
-3. **Backpropagation Algorithm:** Used for efficiently computing these partial derivatives. The algorithm propagates the error signal backwards through the network, adjusting the parameters (weights and biases) to minimize the cost function.
-
-## Neural Network Cost Function
-
-The cost function for neural networks is an extension of the logistic regression cost function, adapted for multiple outputs. This function evaluates the performance of a neural network by measuring the difference between the predicted outputs and the actual values across all output units.
-
-The cost function for a neural network with multiple outputs (where $K$ is the number of output units) is defined as:
-
-$$J(\Theta) = -\frac{1}{m} \sum_{i=1}^{m} \sum_{k=1}^{K}[ y_k^{(i)} \log{(h_{\Theta}(x^{(i)}))}_k + (1- y_k^{(i)}) \log(1 - {(h_{\Theta} (x^{(i)}))}_k)] +  \frac{\lambda}{2m} \sum_{l=1}^{L-1} \sum_{i=1}^{s_l} \sum_{j=1}^{s_{l+1}} (\Theta^{(l)}_{ji})^2$$
-
-- **$m$:** Number of training examples.
-- **$K$:** Number of output units.
-- **$L$:** Total number of layers in the network.
-- **$s_l$:** Number of units in layer $l$.
-- **$y_k^{(i)}$:** Actual value of the $k^{th}$ output unit for the $i^{th}$ training example.
-- **$h_{\Theta}(x^{(i)})$:** Hypothesis function applied to the $i^{th}$ training example.
-- **$\lambda$:** Regularization parameter to avoid overfitting.
-- **$\Theta^{(l)}_{ji}$:** Weight from unit $i$ in layer $l$ to unit $j$ in layer $l+1$.
-
-This function incorporates a sum over the $K$ output units for each training example, and also includes a regularization term to penalize large weights and prevent overfitting.
-
-## Partial Derivative Terms
-
-In order to optimize the cost function, we need to understand how changes in the weights $\Theta$ affect the cost. This is where the partial derivative terms come into play.
-
-- **$\Theta^{(1)}_{ji}$:** Represents the weight from the $i^{th}$ unit in layer 1 to the $j^{th}$ unit in layer 2.
-- **$\Theta^{(1)}_{10}$ , $\Theta^{(1)}_{11}$ , $\Theta^{(1)}_{21}$:** Specific weights that map from the input layer to the first and second units in the second layer, including the bias unit.
-
-## Gradient Computation
-
-Gradient computation in neural networks is achieved through a process known as backpropagation, which calculates the gradient of the cost function with respect to each weight in the network.
-
-### Forward Propagation Example
-
-Consider a neural network with one training example $(x,y)$:
-
-- **Layer 1 (Input Layer):** $a^{(1)} = x$ and $z^{(2)} = \Theta^{(1)}a^{(1)}$.
-- **Layer 2 (Hidden Layer):** $a^{(2)} = g(z^{(2)})$, append $a^{(2)}_0$, and then $z^{(3)} = \Theta^{(2)}a^{(2)}$.
-- **Layer 3 (Another Hidden Layer):** $a^{(3)} = g(z^{(3)})$, append $a^{(3)}_0$, and then $z^{(4)} = \Theta^{(3)}a^{(3)}$.
-- **Output Layer:** $a^{(4)} = h_{\Theta}(x) = g(z^{(4)})$.
-
-![Gradient Computation in Neural Networks](https://user-images.githubusercontent.com/37275728/201518441-7740e76d-9a6b-426f-98ad-85a5ff207a89.png)
-
-Each layer's output ($a^{(l)}$) becomes the input for the next layer, with the activation function $g$ (typically a sigmoid or ReLU function) applied to the weighted sums. The final output $a^{(4)}$ is the hypothesis of the network for the given input $x$. The backpropagation algorithm then computes the gradient by propagating the error backwards from the output layer to the input layer, adjusting the weights $\Theta$ to minimize the cost function $J(\Theta)$.
-
-## Backpropagation Algorithm
-
-Backpropagation is a key algorithm in training neural networks, used for calculating the gradient of the cost function with respect to each parameter in the network. It involves propagating errors backward through the network, from the output layer to the input layer.
-
-### Calculating Error Terms (Deltas)
-
-- **$\delta^{(l)}$:** The derivative of loss with respect to preactivations in layer l. It has one entry per non-bias unit in that layer, so its size is $s_l$, rather than the number of layers.
-- **Last Layer Error ($\delta^{(L)}$):** For the last layer, the error is calculated as the difference between the network's output ($a^{(L)}$) and the actual value ($y$):
-
-$$\delta^{(L)}_j = a^{(L)}_j - y_j$$
-
-- **Error for Other Layers:** The error terms for the other layers are computed recursively using the errors from the subsequent layer:
-
-$$\delta^{(l)}_j = \left(\sum_{k=1}^{s_{l+1}}\Theta^{(l)}_{kj}\delta^{(l+1)}_k\right)g'(z^{(l)}_j)$$
-
-### Accumulating Gradient ($\Delta$)
-
-- **Partial Derivative Accumulation:** $\Delta^{(l)}_{ij}$ accumulates the partial derivatives of the cost function with respect to the weights $\Theta^{(l)}_{ij}$ :
-
-$$\Delta^{(l)}_{ij} = \Delta^{(l)}_{ij} + a^{(l)}_j \delta^{(l+1)}_i$$
-
-- **Layer Notation:** $l$ denotes the layer, $j$ the node in layer $l$, and $i$ the error of the affected node in the subsequent layer $l+1$.
-
-### Calculating the Gradient
-
-The gradient of the cost function $J(\Theta)$ with respect to the weights is given by:
+There are $m$ training examples. If the network answers a yes-or-no question, it has one output unit and $y$ is 0 or 1. With $K\geq3$ classes it has $K$ output units, and $y$ is a vector with a single 1, at the position of the right class. The cost is the log loss of [logistic regression](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/06_logistic_regression.md), added up over the output units, plus a [penalty](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/07_regularization.md):
 
 $$
-\frac{\partial}{\partial \Theta^{(l)}_{ij}}J(\Theta) = \begin{cases}
-        \frac{1}{m} \Delta^{(l)}_{ij} + \frac{\lambda}{m} \Theta ^{(l)}_{ij} \quad &\text{if} \, j \neq 0 \\
-        \frac{1}{m} \Delta^{(l)}_{ij} \quad &\text{if} \, j=0 \\
-   \end{cases}
+J(\Theta)=-\frac1m\sum_{i=1}^m\sum_{k=1}^K\Bigl[y_k^{(i)}\log h_\Theta(x^{(i)})_k+\bigl(1-y_k^{(i)}\bigr)\log\bigl(1-h_\Theta(x^{(i)})_k\bigr)\Bigr]
++\frac{\lambda}{2m}\sum_{l=1}^{L-1}\sum_{i=1}^{s_{l+1}}\sum_{j=1}^{s_l}\bigl(\Theta_{ij}^{(l)}\bigr)^2 .
 $$
 
-Here's a Python implementation of the backpropagation algorithm using mock data. We will use NumPy to handle matrix operations and simulate the forward and backward passes through a neural network.
+The last sum runs over all weights except those with $j=0$, the biases. A network that answers $0.5$ on each of ten outputs has the cost $10\log2=6.93$. If a program starts far above that, look for a mistake.
 
-```python
-import numpy as np
+## One example, forward and backward
 
-# Mock data and network parameters
-np.random.seed(42)
-input_size = 3    # Number of input features
-hidden_size = 5   # Number of hidden units
-output_size = 2   # Number of output units
-m = 10            # Number of training examples
-lambda_reg = 0.01 # Regularization parameter
+Take two inputs, two hidden units and one output, with the weights
 
-# Generate some random mock data
-X = np.random.rand(m, input_size)
-y = np.random.rand(m, output_size)
-
-# Initialize weights randomly
-Theta1 = np.random.rand(hidden_size, input_size + 1)
-Theta2 = np.random.rand(output_size, hidden_size + 1)
-
-# Sigmoid activation function
-def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
-
-# Derivative of sigmoid
-def sigmoid_gradient(z):
-    return sigmoid(z) * (1 - sigmoid(z))
-
-# Add bias unit to input layer
-X_bias = np.c_[np.ones((m, 1)), X]
-
-# Forward pass
-z2 = X_bias.dot(Theta1.T)
-a2 = sigmoid(z2)
-a2_bias = np.c_[np.ones((a2.shape[0], 1)), a2]
-z3 = a2_bias.dot(Theta2.T)
-a3 = sigmoid(z3)
-
-# Calculate error terms (deltas)
-delta3 = a3 - y
-delta2 = delta3.dot(Theta2[:, 1:]) * sigmoid_gradient(z2)
-
-# Accumulate gradients
-Delta1 = np.zeros(Theta1.shape)
-Delta2 = np.zeros(Theta2.shape)
-
-for i in range(m):
-    Delta1 += np.outer(delta2[i], X_bias[i])
-    Delta2 += np.outer(delta3[i], a2_bias[i])
-
-# Calculate the gradient
-Theta1_grad = (1/m) * Delta1
-Theta2_grad = (1/m) * Delta2
-
-# Add regularization term
-Theta1_grad[:, 1:] += (lambda_reg / m) * Theta1[:, 1:]
-Theta2_grad[:, 1:] += (lambda_reg / m) * Theta2[:, 1:]
-
-print("Gradient for Theta1:", Theta1_grad)
-print("Gradient for Theta2:", Theta2_grad)
+```math
+\Theta^{(1)}=\begin{bmatrix}0&1&-1\\1&-1&0.5\end{bmatrix},\qquad
+\Theta^{(2)}=\begin{bmatrix}0&2&-1\end{bmatrix}.
 ```
 
-- Backpropagation involves propagating errors backward through the network, starting from the output layer and moving to the input layer.
-- Error terms, also known as deltas, are computed for each node in each layer of the network.
-- For the last layer, the error is calculated as the difference between the network's output and the actual target value.
-- Errors for other layers are computed recursively using the errors from the subsequent layer and the derivative of the activation function.
-- The process of accumulating gradients involves calculating partial derivatives of the cost function with respect to the network's weights.
-- These partial derivatives are accumulated over all training examples to compute the total gradient.
-- The gradient of the cost function with respect to the weights is adjusted by averaging over the training examples and incorporating a regularization term to prevent overfitting.
-- Regularization helps improve the generalization of the neural network by penalizing large weights.
+There is a single training example, $x=(1,2)$ with $y=1$, and no penalty.
 
-The seeded gradient example prints both gradient matrices. Its soft targets exercise independent sigmoid-output derivatives; mutually exclusive class labels would instead be encoded explicitly. The following values are generated by running that example:
+![The small network with its activations written in the units and the errors next to them](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/09_hand_network.svg)
 
-```text
-Gradient for Theta1: [[0.0136533  0.00676217 0.00569113 0.00647519]
- [0.025253   0.0127096  0.01243469 0.01228397]
- [0.11428676 0.05134049 0.04121622 0.05063224]
- [0.11572541 0.05346377 0.04723076 0.05106483]
- [0.12357188 0.0557378  0.05115498 0.05245192]]
-Gradient for Theta2: [[0.5365768  0.47289456 0.40409263 0.32762688 0.42385821 0.3859348 ]
- [0.38571614 0.34694839 0.29523439 0.24210267 0.30991434 0.2842118 ]]
+*Forward.* The hidden scores are $z_1^{(2)}=0+1-2=-1$ and $z_2^{(2)}=1-1+1=1$. The sigmoid turns them into $a_1^{(2)}=0.2689$ and $a_2^{(2)}=0.7311$. The output score is $2\cdot0.2689-0.7311=-0.1932$, and the output is $h=0.4519$. It should be 1. The cost is $-\log0.4519=0.7944$.
+
+*Backward.* We ask of each score how the cost would change if that score were raised a little, and call the answer $\delta$. For the output unit we know it from logistic regression, where the derivative was the plain error:
+
+$$
+\delta_1^{(3)}=h-y=0.4519-1=-0.5481 .
+$$
+
+It is negative, so a higher score would lower the cost.
+
+The first hidden unit influences the cost only through the output. If $z_1^{(2)}$ goes up by a little, $a_1^{(2)}$ goes up by $g'(z_1^{(2)})=0.2689\cdot0.7311=0.1966$ times as much, and the output score by the weight 2 times that. So
+
+$$
+\delta_1^{(2)}=(-0.5481)\cdot2\cdot0.1966=-0.2155 .
+$$
+
+For the second hidden unit the weight is $-1$ and the slope of the sigmoid happens to be the same:
+
+$$
+\delta_2^{(2)}=(-0.5481)\cdot(-1)\cdot0.1966=0.1078 .
+$$
+
+*The weights.* A weight acts by multiplying the activation at its start. Raising $\Theta_{ij}^{(l)}$ by $\varepsilon$ raises the score at its end by $\varepsilon a_j^{(l)}$. So its derivative is the $\delta$ at the end times the activation at the start. With $a^{(1)}=(1,1,2)$ and $a^{(2)}=(1,0.2689,0.7311)$ this gives
+
+```math
+\frac{\partial J}{\partial\Theta^{(2)}}=-0.5481\begin{bmatrix}1&0.2689&0.7311\end{bmatrix}=\begin{bmatrix}-0.5481&-0.1474&-0.4007\end{bmatrix},
 ```
 
-## Gradient Checking
+```math
+\frac{\partial J}{\partial\Theta^{(1)}}=\begin{bmatrix}-0.2155\\0.1078\end{bmatrix}\begin{bmatrix}1&1&2\end{bmatrix}=\begin{bmatrix}-0.2155&-0.2155&-0.4311\\0.1078&0.1078&0.2155\end{bmatrix}.
+```
 
-Due to the complexity of backpropagation, implementing it correctly is crucial. Gradient checking is a technique to validate the correctness of the computed gradients.
+Let us test one entry. With $\Theta_{11}^{(1)}=1.0001$ the cost is $0.7943709$, and with $0.9999$ it is $0.7944140$. The difference divided by $0.0002$ is $-0.2155$, as it should be.
 
-Steps in Gradient Checking:
+*The step.* Subtract the derivatives from the weights, with $\alpha=1$. The output rises from $0.452$ to $0.806$ and the cost falls from $0.794$ to $0.215$.
 
-1. **Function $J(\Theta)$:** Start with a function representing the cost.
-2. **Perturb One Coordinate:** For parameter j, evaluate $J(\theta+\epsilon e_j)$ and $J(\theta-\epsilon e_j)$, leaving every other parameter fixed.
-3. **Slope Estimation:** The derivative is approximated by the slope of the straight line joining these two points.
+## The derivation
 
-![Gradient Checking Visualization](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/resources/gradient_checking.png)
-
-Gradient checking serves as a diagnostic tool to ensure that the backpropagation implementation is correct. However, it's computationally expensive and typically used only for debugging and not during regular training.
-
-## Derive the Output and Hidden-Layer Gradients
-
-For one sigmoid output, Bernoulli loss has derivative $p-y$ with respect to its logit. For a batch averaged over m examples, define $\delta_2=(p-y)/m$. With hidden activations A, output weights $w_2$, and output bias $b_2$,
+Nothing in the example depended on its size. For the general case take one training example, let $J$ be its cost without the penalty, and *define*
 
 $$
-\nabla_{w_2}J=A^\top\delta_2+\lambda w_2,\qquad
-\frac{\partial J}{\partial b_2}=\sum_i(\delta_2)_i.
+\delta_j^{(l)}=\frac{\partial J}{\partial z_j^{(l)}} .
 $$
 
-This section uses average data loss plus $\lambda/2$ times the squared weight norms. The earlier course convention has $\lambda/(2m)$, so its regularization gradient includes an extra division by m. The implementation and finite-difference objective must use one convention consistently.
+There is one $\delta$ for each unit except the constants. All we need are three applications of the chain rule.
 
-For sigmoid hidden activations,
+**From $\delta$ to the weights.** The weight $\Theta_{ij}^{(l)}$ enters only the score $z_i^{(l+1)}=\sum_j\Theta_{ij}^{(l)}a_j^{(l)}$, and there it is multiplied by $a_j^{(l)}$. Hence
 
 $$
-\Delta_1=(\delta_2w_2^\top)\odot A\odot(1-A),\qquad
-\nabla_{W_1}J=X^\top\Delta_1+\lambda W_1,\qquad
-\nabla_{b_1}J=\sum_i(\Delta_1)_{i,:}.
+\frac{\partial J}{\partial\Theta_{ij}^{(l)}}=\frac{\partial J}{\partial z_i^{(l+1)}}\cdot\frac{\partial z_i^{(l+1)}}{\partial\Theta_{ij}^{(l)}}=\delta_i^{(l+1)}a_j^{(l)} .
 $$
 
-The outer product sends each example's output derivative to each hidden unit through that unit's output weight. The elementwise factors differentiate the hidden sigmoid. Bias gradients sum across examples, and weight gradients combine those derivatives with inputs. Biases are excluded from the penalty.
+This includes the biases, for which $a_0^{(l)}=1$.
 
-## A Complete Gradient Check and Learned XOR Fit
+**The last layer.** The score $z_k^{(L)}$ affects only the output $a_k^{(L)}=g(z_k^{(L)})$, whose share of the cost is $-y_k\log a_k^{(L)}-(1-y_k)\log(1-a_k^{(L)})$. Its derivative with respect to $a_k^{(L)}$ is
 
-The following network has two inputs, three hidden units, and one binary output. Its 13 parameters include both sets of biases. The same function returns loss and gradient so the optimizer receives a matched pair.
+$$
+-\frac{y_k}{a_k^{(L)}}+\frac{1-y_k}{1-a_k^{(L)}}=\frac{a_k^{(L)}-y_k}{a_k^{(L)}\bigl(1-a_k^{(L)}\bigr)} .
+$$
+
+The derivative of the sigmoid is $g'(z)=g(z)(1-g(z))$, which is exactly the denominator. The product is
+
+$$
+\delta_k^{(L)}=a_k^{(L)}-y_k .
+$$
+
+**From one layer to the layer before.** The score $z_j^{(l)}$ determines $a_j^{(l)}$, and $a_j^{(l)}$ enters *every* score of the next layer. When a quantity acts along several paths, the effects add up:
+
+$$
+\delta_j^{(l)}=\sum_{i=1}^{s_{l+1}}\frac{\partial J}{\partial z_i^{(l+1)}}\cdot\frac{\partial z_i^{(l+1)}}{\partial a_j^{(l)}}\cdot\frac{\partial a_j^{(l)}}{\partial z_j^{(l)}}
+=\left(\sum_{i=1}^{s_{l+1}}\delta_i^{(l+1)}\Theta_{ij}^{(l)}\right)g'(z_j^{(l)}) .
+$$
+
+Forward, the activations flow along row $i$ of $\Theta^{(l)}$. Backward, the errors flow along column $j$. That is a product with the transposed matrix:
+
+$$
+\delta^{(l)}=\bigl(\Theta^{(l)}\bigr)^T\delta^{(l+1)}\odot a^{(l)}\odot(1-a^{(l)}),
+$$
+
+where $\odot$ multiplies entry by entry, and the bias column of $\Theta^{(l)}$ is left out because nothing flows back into a constant. We start with $\delta^{(L)}$ and work down to $\delta^{(2)}$. There is no $\delta^{(1)}$, since the inputs are given and cannot be changed.
+
+Why is it so cheap? Every weight is used once on the way forward, once on the way back, and once more to form the derivative. The cost of the whole gradient is thus a small multiple of the cost of one prediction, no matter how many weights there are.
+
+## All examples and the penalty
+
+The cost is an average over the examples, so the derivatives are averaged too. In the course's formulation one adds them up in a matrix $\Delta^{(l)}$, which starts at zero. For each example, propagate forward, compute the errors backward, and set
+
+$$
+\Delta_{ij}^{(l)}:=\Delta_{ij}^{(l)}+a_j^{(l)}\delta_i^{(l+1)} .
+$$
+
+At the end divide by $m$ and add the derivative of the penalty, except for the biases:
+
+$$
+\frac{\partial J}{\partial\Theta_{ij}^{(l)}}=\frac1m\Delta_{ij}^{(l)}+\frac\lambda m\Theta_{ij}^{(l)}\quad(j\geq1),
+\qquad
+\frac{\partial J}{\partial\Theta_{i0}^{(l)}}=\frac1m\Delta_{i0}^{(l)} .
+$$
+
+In a program the loop over the examples becomes a matrix product. If each row of a matrix holds one example, then $\Delta^{(l)}=(\delta^{(l+1)})^Ta^{(l)}$. The script follows this layout.
 
 ```python
 import numpy as np
 from scipy.optimize import minimize
 from scipy.special import expit
+
+
+def cost_and_gradient(theta, X, y, lam, hidden):
+    """J and all its derivatives for one hidden layer and one sigmoid output."""
+    m, n = X.shape
+    Theta1 = theta[: hidden * (n + 1)].reshape(hidden, n + 1)
+    Theta2 = theta[hidden * (n + 1) :]
+    # Forward: activations, layer by layer.
+    a1 = np.column_stack([np.ones(m), X])
+    a2 = np.column_stack([np.ones(m), expit(a1 @ Theta1.T)])
+    z3 = a2 @ Theta2
+    # Backward: errors, layer by layer.
+    delta3 = expit(z3) - y
+    delta2 = np.outer(delta3, Theta2[1:]) * a2[:, 1:] * (1 - a2[:, 1:])
+    # The penalty skips the bias weights in column 0.
+    W1 = Theta1 * (np.arange(n + 1) > 0)
+    W2 = Theta2 * (np.arange(hidden + 1) > 0)
+    J = np.mean(np.logaddexp(0, z3) - y * z3)
+    J += lam / (2 * m) * (np.sum(W1**2) + np.sum(W2**2))
+    gradient1 = (delta2.T @ a1 + lam * W1) / m
+    gradient2 = (delta3 @ a2 + lam * W2) / m
+    return J, np.concatenate([gradient1.ravel(), gradient2])
+
+
+# The network worked out by hand in the note: x = (1, 2), target 1.
+weights = np.array([0, 1, -1, 1, -1, 0.5, 0, 2, -1])
+J, gradient = cost_and_gradient(weights, np.array([[1.0, 2.0]]), np.array([1.0]), 0, 2)
+print(f"by hand: J = {J:.4f}, gradient =\n{gradient.round(4)}")
+
+# XOR with three hidden units: check the gradient first, then learn the weights.
 X = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
 y = np.array([0.0, 1.0, 1.0, 0.0])
-lam = 0.001
+problem = (X, y, 0.004, 3)
+start = np.random.default_rng(2).normal(size=13)
 
-def loss_gradient(theta):
-    W1, b1 = (theta[:6].reshape(2, 3), theta[6:9])
-    W2, b2 = (theta[9:12], theta[12])
-    hidden = expit(X @ W1 + b1)
-    z = hidden @ W2 + b2
-    loss = np.mean(np.logaddexp(0.0, z) - y * z)
-    loss += lam / 2 * (np.sum(W1 ** 2) + W2 @ W2)
-    delta2 = (expit(z) - y) / len(y)
-    delta1 = delta2[:, None] * W2 * hidden * (1 - hidden)
-    gradient = np.r_[(X.T @ delta1 + lam * W1).ravel(), delta1.sum(axis=0), hidden.T @ delta2 + lam * W2, delta2.sum()]
-    return (loss, gradient)
-rng = np.random.default_rng(2)
-initial = rng.normal(0.0, 1.0, 13)
-epsilon = 1e-05
-numerical = np.array([(loss_gradient(initial + epsilon * e)[0] - loss_gradient(initial - epsilon * e)[0]) / (2 * epsilon) for e in np.eye(len(initial))])
-analytic = loss_gradient(initial)[1]
-relative_error = np.linalg.norm(analytic - numerical) / (np.linalg.norm(analytic) + np.linalg.norm(numerical))
-assert relative_error < 1e-07
-result = minimize(loss_gradient, initial, jac=True, method='BFGS', options={'maxiter': 2000, 'gtol': 1e-08})
-W1, b1 = (result.x[:6].reshape(2, 3), result.x[6:9])
-probability = expit(expit(X @ W1 + b1) @ result.x[9:12] + result.x[12])
-np.testing.assert_array_equal(probability >= 0.5, y)
-assert result.fun < loss_gradient(initial)[0] / 3
-assert np.linalg.norm(loss_gradient(result.x)[1]) < 1e-05
-print('gradient-check relative error:', f'{relative_error:.2e}')
-print('initial/final objective:', round(loss_gradient(initial)[0], 6), round(result.fun, 6))
-print('learned XOR probabilities:', np.round(probability, 6))
+
+def slope(shift):
+    up, down = (cost_and_gradient(start + s, *problem)[0] for s in (shift, -shift))
+    return (up - down) / (2 * shift.max())
+
+
+numerical = np.array([slope(1e-5 * unit) for unit in np.eye(13)])
+exact = cost_and_gradient(start, *problem)[1]
+print(f"largest gradient error: {np.abs(exact - numerical).max():.0e}")
+np.testing.assert_allclose(exact, numerical, atol=1e-8)
+
+fit = minimize(cost_and_gradient, start, args=problem, jac=True, method="BFGS")
+Theta1, Theta2 = fit.x[:9].reshape(3, 3), fit.x[9:]
+hidden = expit(np.column_stack([np.ones(4), X]) @ Theta1.T)
+h = expit(Theta2[0] + hidden @ Theta2[1:])
+print(f"cost {cost_and_gradient(start, *problem)[0]:.3f} -> {fit.fun:.3f}")
+print("learned XOR:", h.round(3))
+np.testing.assert_array_equal(h > 0.5, y)
 ```
 
-The relative gradient discrepancy is about $1.46\times10^{-10}$ in the tested environment. Starting from the seeded initialization, the penalized objective falls from about 0.716415 to 0.155506. Learned probabilities are approximately $(0.042945,0.957055,0.957055,0.042945)$, reproducing the four XOR labels at threshold one half.
+Note that backpropagation only *computes* the gradient. What to do with it is the business of an optimizer. The script hands it to BFGS. Gradient descent would do as well, only more slowly.
 
-These checks establish a working objective, gradient, and successful optimization run for the fixture. Neural-network training is nonconvex; another initialization can reach a different stationary point. Recording the initialization, objective convention, stopping tolerance, and resulting predictions makes the example reproducible without claiming a universal optimum.
+## Check the gradient
 
-## What a Finite-Difference Check Can Miss
+A wrong gradient rarely causes an error message. The network just learns a bit worse, and one blames the data. So compare every hand-written gradient with the central difference
 
-Central differences approximate coordinate derivatives with error of order $\epsilon^2$ for a sufficiently smooth objective. Making epsilon extremely small amplifies floating-point cancellation; making it too large measures curvature over a wider interval. A value near $10^{-5}$ is useful for this float64 fixture, rather than a universal setting.
+$$
+\frac{\partial J}{\partial\theta_j}\approx\frac{J(\theta+\varepsilon e_j)-J(\theta-\varepsilon e_j)}{2\varepsilon},
+$$
 
-Check all coordinates of a small model, including biases and penalized weights, before sampling coordinates in a large model. Compare gradients at more than one nontrivial point, since symmetry or zero initialization can accidentally hide an indexing error. A matching gradient does not validate label encoding, train/test separation, or whether the objective represents the intended task.
+where $\theta$ lists all weights in one long vector and $e_j$ picks one of them.
 
-Zero-initializing all hidden units gives them identical activations and gradients, preserving their symmetry. Randomly differing parameters allow different learned features. Very large sigmoid weights can saturate units and reduce their derivatives toward zero. These numerical mechanisms explain why initialization and scaling influence training even when backpropagation itself is correct.
+![Relative difference between backpropagation and central differences for a right and a wrong gradient](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/09_gradient_check.svg)
+
+The green line belongs to the nine weights of our example. The difference shrinks by a factor of 100 whenever $\varepsilon$ shrinks by 10, down to about $10^{-11}$. For still smaller steps it grows again, since two nearly equal numbers are subtracted and only their rounding errors are left. A step near $10^{-5}$ is a good choice in double precision.
+
+The red line contains a popular mistake. The slope of the sigmoid is $a(1-a)$. Whoever has a function for $g'(z)$ and calls it with $a$ instead of $z$ applies the sigmoid twice. The difference then stays at 7% whatever $\varepsilon$ is. That is the signature of a wrong formula.
+
+On the 5000 digits this mistake does not look like one. We trained the network below with 400 steps of gradient descent on 4000 images. With the right gradient it reads about 90 percent of the other 1000 correctly, with the wrong one about 84. Without something to compare to, one would accept the 84.
+
+Check with a small network, a few examples and random weights, and include the penalty. Then switch the check off, because it is as slow as the method we wanted to avoid. And remember what it does not see. It compares the gradient with the cost *as programmed*. If the cost is wrong or the labels are shifted by one, the check passes.
+
+## Start with random weights
+
+For logistic regression we could start with $\theta=0$. Here that fails. If all hidden units have the same weights, they compute the same value, receive the same $\delta$ and change by the same amount. They stay copies of each other, and the 25 hidden units are worth one.
+
+![Training and test cost of the digit network, and gradient descent from random and from equal weights](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/09_digits.svg)
+
+The right panel shows this for the digits. From equal weights, the red curve gets stuck near a cost of 3, while random starting weights lead steadily down. (In exact arithmetic the copies would remain equal for ever. On a computer rounding errors differ slightly, grow, and separate the units after some hundred steps. It is not a method to rely on.)
+
+The random numbers should be small, so that the sigmoids start in their steep middle part. The course draws them uniformly from $-\varepsilon_0$ to $\varepsilon_0$ with
+
+$$
+\varepsilon_0=\frac{\sqrt6}{\sqrt{s_l+s_{l+1}}},
+$$
+
+which gives $0.12$ for 400 inputs and 25 hidden units. This $\varepsilon_0$ has nothing to do with the step $\varepsilon$ of the gradient check.
+
+## There may be several valleys
+
+The cost of logistic regression is convex. The cost of a network is not, and where we end up depends on where we start. To see how much, we trained a network with two hidden units on XOR from 200 random starts, with $\lambda=0.004$.
+
+![Final costs of 200 runs on XOR, and the outputs of a good and of a poor solution](https://github.com/djeada/Stanford-Machine-Learning/raw/refs/heads/main/slides/resources/plots/09_xor_starts.svg)
+
+About two thirds of the runs reach the cost $0.156$ and solve the problem. The hidden units have placed two lines with the 1s between them. Most of the others stop at $0.446$. That solution gets one corner of each kind right and shrugs at the other two, with outputs near $0.5$.
+
+So train a small network from several starts and keep the best. Extra hidden units help as well. With three of them, every one of 200 runs solved XOR. For large networks poor valleys are a smaller worry than one might expect. In practice, different starts usually end at similar costs, although with quite different weights.
+
+## Learning to read
+
+Now the real task: 400 inputs, 25 hidden units, 10 outputs. The images come from [exercise 4](https://github.com/djeada/Stanford-Machine-Learning/tree/main/src/exercise_4). We train on 4000 of them with the optimizer L-BFGS and test on the remaining 1000. The left panel of the digit figure shows the costs without the penalty.
+
+| | right on training images | right on test images |
+| --- | --: | --: |
+| ten logistic regressions, $\lambda=1$ | 95% | 90% |
+| network, $\lambda=0$ | 100% | 89% |
+| network, $\lambda=1$ | 99.5% | 93% |
+
+With $\lambda=0$ the network learns all training images by heart. Its training cost drops below $0.001$, but the cost on the test images passes a minimum after about 30 iterations and then climbs above 3, because the network makes its mistakes with more and more confidence. A penalty of $\lambda=1$ prevents that. Stopping after 30 iterations, called *early stopping*, would be another way. With 1000 test images the percentages are uncertain by about one point.
+
+The network beats logistic regression, but only when it is regularized. More weights are no advantage in themselves.
+
+## What is done differently today
+
+The algorithm of this note is still at the heart of every deep network, but hardly anyone writes it by hand. Libraries such as PyTorch or JAX record the operations of the forward pass and apply the chain rule to them automatically.
+
+Large data sets are processed in small random portions, and there are optimizers such as Adam that adapt the step for each weight. The [note on large-scale learning](https://github.com/djeada/Stanford-Machine-Learning/blob/main/slides/17_large_scale_machine_learning.md) covers the first of these. For classes that exclude each other, the softmax output with its own log loss has replaced the $K$ sigmoids. Its $\delta^{(L)}$ is again $a^{(L)}-y$.
+
+In the hidden layers the sigmoid has mostly given way to the ReLU, $\max(0,z)$. The recursion for $\delta$ shows why. Each layer multiplies by $g'(z)\leq1/4$. After ten layers this factor alone is at most $4^{-10}\approx10^{-6}$, and the first layers hardly learn. The slope of the ReLU is 1 wherever the unit is active.
+
+## Questions
+
+**1.** Replace the log loss in the hand example by $\frac12(h-y)^2$. What is $\delta_1^{(3)}$? What would it be for a hopelessly wrong output $h=0.0001$, with either cost?
+
+<details>
+<summary>Answer</summary>
+
+Now nothing cancels the slope of the sigmoid, so $\delta_1^{(3)}=(h-y)h(1-h)=-0.5481\cdot0.2477=-0.1358$. For $h=0.0001$ it is about $-0.0001$, while the log loss gives $-0.9999$. With the squared error a very wrong unit learns almost nothing, and all errors further back are scaled down with it.
+
+</details>
+
+**2.** Add a penalty with $\lambda=1$ to the hand example, where $m=1$. What are the derivatives with respect to $\Theta_{10}^{(2)}$, $\Theta_{11}^{(2)}$ and $\Theta_{20}^{(1)}$?
+
+<details>
+<summary>Answer</summary>
+
+$\Theta_{10}^{(2)}$ and $\Theta_{20}^{(1)}$ are biases, so their derivatives remain $-0.5481$ and $0.1078$. For $\Theta_{11}^{(2)}=2$ we add $\lambda\Theta/m=2$ and get $-0.1474+2=1.8526$. The sign has changed: the penalty now wants to reduce a weight that the example would like to increase.
+
+</details>
+
+**3.** Suppose $\Theta^{(1)}$ is random but $\Theta^{(2)}$ starts at zero, and there is no penalty. Which weights change in the first step? And in the second?
+
+<details>
+<summary>Answer</summary>
+
+With $\Theta^{(2)}=0$ all $\delta^{(2)}$ are zero, so $\Theta^{(1)}$ does not move in the first step. $\Theta^{(2)}$ does, because its derivative $\delta^{(3)}a^{(2)}$ contains the activations, which are not zero and differ from unit to unit. From the second step on both change. Unlike equal weights everywhere, this start is not stuck.
+
+</details>
+
+**4.** A gradient check shows agreement to ten digits with $\lambda=0$. With $\lambda=1$ exactly the bias weights disagree, each by $\Theta_{i0}^{(l)}/m$. What is wrong?
+
+<details>
+<summary>Answer</summary>
+
+The gradient and the cost treat the biases differently. The gradient adds $\frac\lambda m\Theta_{i0}^{(l)}$ while the cost does not penalize the biases, or the other way round. The sign of the difference tells which. The check cannot say which of the two you meant. By the convention of the course the biases are free.
+
+</details>
 
 ## Reference
 
-These notes are based on the free video lectures offered by Stanford University, led by Professor Andrew Ng. These lectures are part of the renowned Machine Learning course available on Coursera. For more information and to access the full course, visit the [Coursera course page](https://www.coursera.org/learn/machine-learning).
+The outline follows the lectures of Andrew Ng's [Machine Learning course](https://www.coursera.org/learn/machine-learning) at Stanford and Coursera. The digits are a subset of the MNIST collection, distributed with its exercises.
